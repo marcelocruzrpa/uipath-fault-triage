@@ -1137,6 +1137,16 @@
           },
           "var": "cfgContact"
         },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
         "cfgSameFault": {
           "type": "number",
           "description": "",
@@ -2942,6 +2952,16 @@
           },
           "var": "cfgContact"
         },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
         "cfgSameFault": {
           "type": "number",
           "description": "",
@@ -2975,11 +2995,11 @@
       }
     },
     {
-      "id": "ownersOf",
+      "id": "configOf",
       "type": "core.subflow",
       "typeVersion": "1.0.0",
       "display": {
-        "label": "Read the owners of this process",
+        "label": "Read the setup of this process",
         "icon": "layers"
       },
       "model": {
@@ -3057,7 +3077,7 @@
       "inputs": {
         "trueLabel": "True",
         "falseLabel": "False",
-        "expression": "$vars.ownersOf.output.results.length === 0"
+        "expression": "$vars.configOf.output.results.length === 0"
       }
     },
     {
@@ -3065,7 +3085,7 @@
       "type": "core.control.end",
       "typeVersion": "1.0",
       "display": {
-        "label": "End: process not in SolutionTeamAssignee",
+        "label": "End: process not in FaultTriageConfig",
         "icon": "circle-check"
       },
       "model": {
@@ -3403,6 +3423,16 @@
           },
           "var": "cfgContact"
         },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
         "cfgSameFault": {
           "type": "number",
           "description": "",
@@ -3578,7 +3608,7 @@
         "icon": "code"
       },
       "inputs": {
-        "script": "\n  const ev = $vars.fault.output;\n  // The call asked for the newest 20 lines; Jev and the people read them oldest to newest.\n  const rows        = $vars.getLogs.output.body.value;\n  const logTail = rows.slice().reverse().map((r     ) => \"[\" + r.Level + \"] \" + r.Message).join(\"\\n\");\n  const state = \"Process: \" + ev.processName + \"\\n\"\n    + \"Error: \" + ev.error + \"\\n\"\n    + \"Robot log tail, oldest to newest:\\n\" + logTail;\n  // One option per application mapped to this process in SolutionTeamAssignee.\n  const owners = $vars.ownersOf.output.results;\n  const apps = owners\n    .filter((r, i) => owners.findIndex((x) => x.appName === r.appName) === i)\n    .map((r, i) => ({ key: \"app_\" + (i + 1), name: r.appName, text: r.appName + \": \" + r.appDescription }));\n  const appQuestion = apps.length === 0 ? {} : {\n    app: {\n      type: \"choice\",\n      instructions: \"Which application did the robot fail on?\",\n      criteria: {\n        ...Object.fromEntries(apps.map((x) => [x.key, x.text])),\n        none_of_these: \"None of the listed applications.\",\n      },\n    },\n  };\n  const questions = {\n    is_real: {\n      type: \"noul\",\n      instructions: \"Does this failure need someone to act? Answer no for an outcome the process reported on purpose, such as an invoice refused as already submitted.\",\n      criteria: { true: \"Someone has to act: the run failed for a reason nobody intended.\", false: \"The process reported this outcome on purpose; nobody has to act.\" },\n    },\n    cause: {\n      type: \"choice\",\n      instructions: \"Which cause explains this failure?\",\n      criteria: {\n        infrastructure: \"The target system or the network is down or erroring.\",\n        credentials: \"The robot's sign-in failed or its password expired.\",\n        code_defect: \"The automation's logic is wrong for valid input.\",\n        other: \"Something else.\",\n      },\n    },\n    ui_step: {\n      type: \"noul\",\n      instructions: \"Did the robot fail on a screen step: finding, clicking, typing into or reading something on screen?\",\n    },\n    text_enough: {\n      type: \"noul\",\n      instructions: \"Do the error and the log alone show what went wrong, without seeing the screen? Answer no when the screen could show something the text doesn't, such as a changed page, a sign-in or expired-password page, or an error page.\",\n    },\n    fix_in_code: {\n      type: \"noul\",\n      instructions: \"Can a change to the automation's code alone fix this failure, with no change to the target system, its data or the robot's credentials?\",\n    },\n    fix_complexity: {\n      type: \"score\",\n      instructions: \"How big is the code change that would fix this failure?\",\n      criteria: [\n        \"One-line change at the failing line.\",\n        \"Small change in one workflow.\",\n        \"New logic or changes across workflows.\",\n        \"Redesign, or not scopable from the evidence.\",\n      ],\n    },\n    needs_investigation: {\n      type: \"noul\",\n      instructions: \"Is the root cause not visible in the error or the log, so the fixer must explore the code, the data or the target app first?\",\n    },\n    ...appQuestion,\n  };\n  return {\n    logTail: logTail,\n    state: state,\n    questions: questions,\n    apps: apps,\n  };\n",
+        "script": "\n  const ev = $vars.fault.output;\n  // The call asked for the newest 20 lines; Jev and the people read them oldest to newest.\n  const rows        = $vars.getLogs.output.body.value;\n  const logTail = rows.slice().reverse().map((r     ) => \"[\" + r.Level + \"] \" + r.Message).join(\"\\n\");\n  const state = \"Process: \" + ev.processName + \"\\n\"\n    + \"Error: \" + ev.error + \"\\n\"\n    + \"Robot log tail, oldest to newest:\\n\" + logTail;\n  // One option per application mapped to this process in FaultTriageConfig.\n  const owners = $vars.configOf.output.results;\n  const apps = owners\n    .filter((r, i) => owners.findIndex((x) => x.appName === r.appName) === i)\n    .map((r, i) => ({ key: \"app_\" + (i + 1), name: r.appName, text: r.appName + \": \" + r.appDescription }));\n  const appQuestion = apps.length === 0 ? {} : {\n    app: {\n      type: \"choice\",\n      instructions: \"Which application did the robot fail on?\",\n      criteria: {\n        ...Object.fromEntries(apps.map((x) => [x.key, x.text])),\n        none_of_these: \"None of the listed applications.\",\n      },\n    },\n  };\n  const questions = {\n    is_real: {\n      type: \"noul\",\n      instructions: \"Does this failure need someone to act? Answer no for an outcome the process reported on purpose, such as an invoice refused as already submitted.\",\n      criteria: { true: \"Someone has to act: the run failed for a reason nobody intended.\", false: \"The process reported this outcome on purpose; nobody has to act.\" },\n    },\n    cause: {\n      type: \"choice\",\n      instructions: \"Which cause explains this failure?\",\n      criteria: {\n        infrastructure: \"The target system or the network is down or erroring.\",\n        credentials: \"The robot's sign-in failed or its password expired.\",\n        code_defect: \"The automation's logic is wrong for valid input.\",\n        other: \"Something else.\",\n      },\n    },\n    ui_step: {\n      type: \"noul\",\n      instructions: \"Did the robot fail on a screen step: finding, clicking, typing into or reading something on screen?\",\n    },\n    text_enough: {\n      type: \"noul\",\n      instructions: \"Do the error and the log alone show what went wrong, without seeing the screen? Answer no when the screen could show something the text doesn't, such as a changed page, a sign-in or expired-password page, or an error page.\",\n    },\n    fix_in_code: {\n      type: \"noul\",\n      instructions: \"Can a change to the automation's code alone fix this failure, with no change to the target system, its data or the robot's credentials?\",\n    },\n    fix_complexity: {\n      type: \"score\",\n      instructions: \"How big is the code change that would fix this failure?\",\n      criteria: [\n        \"One-line change at the failing line.\",\n        \"Small change in one workflow.\",\n        \"New logic or changes across workflows.\",\n        \"Redesign, or not scopable from the evidence.\",\n      ],\n    },\n    needs_investigation: {\n      type: \"noul\",\n      instructions: \"Is the root cause not visible in the error or the log, so the fixer must explore the code, the data or the target app first?\",\n    },\n    ...appQuestion,\n  };\n  return {\n    logTail: logTail,\n    state: state,\n    questions: questions,\n    apps: apps,\n  };\n",
         "errorHandlingEnabled": true
       },
       "outputs": {
@@ -4095,6 +4125,16 @@
           },
           "var": "cfgContact"
         },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
         "cfgSameFault": {
           "type": "number",
           "description": "",
@@ -4565,7 +4605,7 @@
       "type": "core.action.script",
       "typeVersion": "1.1",
       "display": {
-        "label": "Find the owner for this app and team",
+        "label": "Find the owner and the repository",
         "icon": "code"
       },
       "model": {
@@ -4584,9 +4624,6 @@
             "appProbability": {
               "type": "number"
             },
-            "team": {
-              "type": "string"
-            },
             "ownerEmail": {
               "type": "string"
             },
@@ -4594,6 +4631,18 @@
               "type": "number"
             },
             "ownerMissing": {
+              "type": "boolean"
+            },
+            "ownerColumn": {
+              "type": "string"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "baseBranch": {
+              "type": "string"
+            },
+            "repoMissing": {
               "type": "boolean"
             }
           }
@@ -4640,7 +4689,7 @@
         }
       },
       "inputs": {
-        "script": "\n  const lane = $vars.route.output.lane;\n  const team = lane === \"infra\" ? \"Platform\" : lane === \"creds\" ? \"Credentials\" : \"Code review\";\n  // Jev's pick counts only for a mapped application and from cfgAppPick up.\n  const answer = $vars.askJev.output.answers.app;\n  const picked = $vars.buildJev.output.apps.find((x) => answer && x.key === answer.choice);\n  const appProbability = picked ? answer.probabilities[picked.key] : 0;\n  const app = picked && appProbability >= $vars.cfgAppPick ? picked.name : \"\";\n  const ofTeam = $vars.ownersOf.output.results.filter((r     ) => r.team === team);\n  // An unsure fault often does not name its application. It can still go to a person when all\n  // applications of the process have the same code reviewer.\n  const oneReviewer = ofTeam.length > 0 && ofTeam.every((r     ) => r.ownerEmail === ofTeam[0].ownerEmail);\n  const rows = lane === \"unsure\" && app === \"\" && oneReviewer ? ofTeam.slice(0, 1) : ofTeam.filter((r     ) => r.appName === app);\n  return {\n    app: app,\n    appProbability: appProbability,\n    team: team,\n    ownerEmail: rows.length === 1 ? rows[0].ownerEmail : \"\",\n    matches: rows.length,\n    ownerMissing: rows.length !== 1,\n  };\n",
+        "script": "\n  const lane = $vars.route.output.lane;\n  const column = lane === \"infra\" ? \"platformOwner\" : lane === \"creds\" ? \"credentialsOwner\" : \"codeReviewer\";\n  // Jev's pick counts only for a mapped application and from cfgAppPick up.\n  const answer = $vars.askJev.output.answers.app;\n  const picked = $vars.buildJev.output.apps.find((x) => answer && x.key === answer.choice);\n  const appProbability = picked ? answer.probabilities[picked.key] : 0;\n  const app = picked && appProbability >= $vars.cfgAppPick ? picked.name : \"\";\n  const all = $vars.configOf.output.results;\n  // An unsure fault often does not name its application. It can still go to a person when all\n  // applications of the process have the same code reviewer.\n  const oneReviewer = all.every((r     ) => r.codeReviewer === all[0].codeReviewer);\n  const rows = lane === \"unsure\" && app === \"\" && oneReviewer ? all.slice(0, 1) : all.filter((r     ) => r.appName === app);\n  const row      = rows.length === 1 ? rows[0] : {};\n  const ownerEmail = row[column] || \"\";\n  const repo = row.repo || \"\";\n  return {\n    app: app,\n    appProbability: appProbability,\n    ownerColumn: column,\n    ownerEmail: ownerEmail,\n    matches: rows.length,\n    ownerMissing: ownerEmail === \"\",\n    repo: repo,\n    baseBranch: row.baseBranch || \"main\",\n    // Only a code fix needs the repository.\n    repoMissing: !/^[\\w.-]+\\/[\\w.-]+$/.test(repo),\n  };\n",
         "errorHandlingEnabled": true
       }
     },
@@ -5190,6 +5239,16 @@
           },
           "var": "cfgContact"
         },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
         "cfgSameFault": {
           "type": "number",
           "description": "",
@@ -5718,6 +5777,16 @@
           },
           "var": "cfgContact"
         },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
         "cfgSameFault": {
           "type": "number",
           "description": "",
@@ -5752,157 +5821,6 @@
       "uniqueId": "904f2eda-af46-4ff7-b420-45d466038a2f"
     },
     {
-      "id": "repoOf",
-      "type": "core.subflow",
-      "typeVersion": "1.0.0",
-      "display": {
-        "label": "Read the process's repository",
-        "icon": "layers"
-      },
-      "model": {
-        "type": "bpmn:SubProcess"
-      },
-      "outputs": {
-        "output": {
-          "type": "object",
-          "description": "The return value of the subflow",
-          "source": "=result.response",
-          "var": "output"
-        },
-        "error": {
-          "type": "object",
-          "description": "Error information if the node fails",
-          "source": "=Error",
-          "var": "error",
-          "schema": {
-            "$schema": "http://json-schema.org/draft-07/schema#",
-            "type": "object",
-            "required": [
-              "code",
-              "message",
-              "detail",
-              "category",
-              "status"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "description": "Error code as a string"
-              },
-              "message": {
-                "type": "string",
-                "description": "High-level error message"
-              },
-              "detail": {
-                "type": "string",
-                "description": "Detailed error description"
-              },
-              "category": {
-                "type": "string",
-                "description": "Error category"
-              },
-              "status": {
-                "type": "integer",
-                "description": "HTTP status code"
-              }
-            },
-            "additionalProperties": false
-          }
-        }
-      },
-      "inputs": {
-        "processKey": {
-          "type": "jsExpression",
-          "expression": "$vars.fault.output.processKey",
-          "fieldType": "string"
-        },
-        "errorHandlingEnabled": true
-      }
-    },
-    {
-      "id": "findRepo",
-      "type": "core.action.script",
-      "typeVersion": "1.1",
-      "display": {
-        "label": "Find the repository and fix Action",
-        "icon": "code"
-      },
-      "model": {
-        "type": "bpmn:ScriptTask"
-      },
-      "outputs": {
-        "output": {
-          "type": "object",
-          "description": "The return value of the script",
-          "source": "=result.response",
-          "var": "output",
-          "properties": {
-            "repo": {
-              "type": "string"
-            },
-            "owner": {
-              "type": "string"
-            },
-            "name": {
-              "type": "string"
-            },
-            "workflowFile": {
-              "type": "string"
-            },
-            "baseBranch": {
-              "type": "string"
-            },
-            "repoMissing": {
-              "type": "boolean"
-            }
-          }
-        },
-        "error": {
-          "type": "object",
-          "description": "Error information if the node fails",
-          "source": "=Error",
-          "var": "error",
-          "schema": {
-            "$schema": "http://json-schema.org/draft-07/schema#",
-            "type": "object",
-            "required": [
-              "code",
-              "message",
-              "detail",
-              "category",
-              "status"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "description": "Error code as a string"
-              },
-              "message": {
-                "type": "string",
-                "description": "High-level error message"
-              },
-              "detail": {
-                "type": "string",
-                "description": "Detailed error description"
-              },
-              "category": {
-                "type": "string",
-                "description": "Error category"
-              },
-              "status": {
-                "type": "integer",
-                "description": "HTTP status code"
-              }
-            },
-            "additionalProperties": false
-          }
-        }
-      },
-      "inputs": {
-        "script": "\n  // processKey is unique in TriageProcess, so there is at most one row.\n  const row = $vars.repoOf.output.results[0];\n  const owner = row && row.repoOwner ? row.repoOwner : \"\";\n  const name = row && row.repoName ? row.repoName : \"\";\n  const workflowFile = row && row.workflowFile ? row.workflowFile : \"\";\n  const baseBranch = row && row.baseBranch ? row.baseBranch : \"\";\n  return {\n    repo: owner + \"/\" + name,\n    owner: owner,\n    name: name,\n    workflowFile: workflowFile,\n    baseBranch: baseBranch,\n    repoMissing: !owner || !name || !workflowFile || !baseBranch,\n  };\n"
-      }
-    },
-    {
       "id": "repoMissing",
       "type": "core.logic.decision",
       "typeVersion": "1.4",
@@ -5917,7 +5835,7 @@
       "inputs": {
         "trueLabel": "True",
         "falseLabel": "False",
-        "expression": "$vars.findRepo.output.repoMissing === true"
+        "expression": "$vars.findOwner.output.repoMissing === true"
       }
     },
     {
@@ -5942,12 +5860,12 @@
             "authentication": "connector",
             "targetConnector": "uipath-microsoft-github",
             "method": "POST",
-            "path": "=js:`/repos/${$vars.findRepo.output.repo}/actions/workflows/${$vars.findRepo.output.workflowFile}/dispatches`",
-            "body": "=js:(JSON.stringify({ ref: $vars.findRepo.output.baseBranch, inputs: $vars.route.output.dispatchBody, return_run_details: true }))",
+            "path": "=js:`/repos/${$vars.findOwner.output.repo}/actions/workflows/${$vars.cfgWorkflowFile}/dispatches`",
+            "body": "=js:(JSON.stringify({ ref: $vars.findOwner.output.baseBranch, inputs: $vars.route.output.dispatchBody, return_run_details: true }))",
             "headers": {
               "Content-Type": "application/json"
             },
-            "url": "=js:`/repos/${$vars.findRepo.output.repo}/actions/workflows/${$vars.findRepo.output.workflowFile}/dispatches`"
+            "url": "=js:`/repos/${$vars.findOwner.output.repo}/actions/workflows/${$vars.cfgWorkflowFile}/dispatches`"
           },
           "objectName": "http-request",
           "configuration": "=jsonString:{\"essentialConfiguration\":{\"responseAsFile\":false,\"connectorVersion\":\"1.6.0\",\"scriptRef\":null,\"customFieldsRequestDetails\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"},\"objectName\":\"http-request\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":\"POST\",\"path\":\"/http-request\",\"unifiedTypesCompatible\":true,\"savedJitInputFieldId\":\"in_http-request\"}}",
@@ -6645,8 +6563,8 @@
             "method": "GET",
             "targetConnector": "uipath-microsoft-github",
             "connection": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
-            "path": "=js:`/repos/${$vars.findRepo.output.repo}/actions/runs/${$vars.dispatch.output.body.workflow_run_id}`",
-            "url": "=js:`/repos/${$vars.findRepo.output.repo}/actions/runs/${$vars.dispatch.output.body.workflow_run_id}`"
+            "path": "=js:`/repos/${$vars.findOwner.output.repo}/actions/runs/${$vars.dispatch.output.body.workflow_run_id}`",
+            "url": "=js:`/repos/${$vars.findOwner.output.repo}/actions/runs/${$vars.dispatch.output.body.workflow_run_id}`"
           },
           "configuration": "=jsonString:{\"essentialConfiguration\":{\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"},\"objectName\":\"http-request\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":\"POST\",\"path\":\"/http-request\",\"unifiedTypesCompatible\":true,\"savedJitInputFieldId\":\"in_http-request\"}}",
           "uiPathActivityTypeId": "5c4cc855-b42a-37e6-b910-de8588998fce",
@@ -7175,8 +7093,8 @@
             "method": "GET",
             "targetConnector": "uipath-microsoft-github",
             "connection": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
-            "path": "=js:`/repos/${$vars.findRepo.output.repo}/actions/runs/${$vars.dispatch.output.body.workflow_run_id}/artifacts`",
-            "url": "=js:`/repos/${$vars.findRepo.output.repo}/actions/runs/${$vars.dispatch.output.body.workflow_run_id}/artifacts`",
+            "path": "=js:`/repos/${$vars.findOwner.output.repo}/actions/runs/${$vars.dispatch.output.body.workflow_run_id}/artifacts`",
+            "url": "=js:`/repos/${$vars.findOwner.output.repo}/actions/runs/${$vars.dispatch.output.body.workflow_run_id}/artifacts`",
             "query": {
               "per_page": "100"
             }
@@ -7269,7 +7187,7 @@
         }
       },
       "inputs": {
-        "script": "\n  // The fix Action names an artifact after its result: result-pr-25, result-issue-18,\n  // result-comment-7 or result-merged-12. None means that it failed, was stopped or was skipped.\n  const repo = \"https://github.com/\" + $vars.findRepo.output.repo;\n  const hits = $vars.readArtifacts.output.body.artifacts\n    .map((a     ) => ({ at: Date.parse(a.created_at) || 0, m: /^result-(pr|issue|comment|merged)-(\\d+)$/.exec(String(a.name)) }))\n    .filter((a     ) => a.m !== null)\n    .sort((a     , b     ) => b.at - a.at);\n  const kind = hits.length > 0 ? hits[0].m[1] : \"none\";\n  const number = hits.length > 0 ? Number(hits[0].m[2]) : 0;\n  return {\n    kind: kind,\n    number: number,\n    url: kind === \"none\" ? \"\" : repo + (kind === \"issue\" ? \"/issues/\" : \"/pull/\") + number,\n  };\n"
+        "script": "\n  // The fix Action names an artifact after its result: result-pr-25, result-issue-18,\n  // result-comment-7 or result-merged-12. None means that it failed, was stopped or was skipped.\n  const repo = \"https://github.com/\" + $vars.findOwner.output.repo;\n  const hits = $vars.readArtifacts.output.body.artifacts\n    .map((a     ) => ({ at: Date.parse(a.created_at) || 0, m: /^result-(pr|issue|comment|merged)-(\\d+)$/.exec(String(a.name)) }))\n    .filter((a     ) => a.m !== null)\n    .sort((a     , b     ) => b.at - a.at);\n  const kind = hits.length > 0 ? hits[0].m[1] : \"none\";\n  const number = hits.length > 0 ? Number(hits[0].m[2]) : 0;\n  return {\n    kind: kind,\n    number: number,\n    url: kind === \"none\" ? \"\" : repo + (kind === \"issue\" ? \"/issues/\" : \"/pull/\") + number,\n  };\n"
       }
     },
     {
@@ -7813,8 +7731,8 @@
             "method": "GET",
             "targetConnector": "uipath-microsoft-github",
             "connection": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
-            "path": "=js:`/repos/${$vars.findRepo.output.repo}/pulls/${$vars.runResult.output.number}`",
-            "url": "=js:`/repos/${$vars.findRepo.output.repo}/pulls/${$vars.runResult.output.number}`"
+            "path": "=js:`/repos/${$vars.findOwner.output.repo}/pulls/${$vars.runResult.output.number}`",
+            "url": "=js:`/repos/${$vars.findOwner.output.repo}/pulls/${$vars.runResult.output.number}`"
           },
           "configuration": "=jsonString:{\"essentialConfiguration\":{\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"},\"objectName\":\"http-request\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":\"POST\",\"path\":\"/http-request\",\"unifiedTypesCompatible\":true,\"savedJitInputFieldId\":\"in_http-request\"}}",
           "uiPathActivityTypeId": "5c4cc855-b42a-37e6-b910-de8588998fce",
@@ -8025,12 +7943,12 @@
             "authentication": "connector",
             "targetConnector": "uipath-microsoft-github",
             "method": "PUT",
-            "path": "=js:(`/repos/${$vars.findRepo.output.repo}/pulls/${$vars.pr.number}/merge`)",
+            "path": "=js:(`/repos/${$vars.findOwner.output.repo}/pulls/${$vars.pr.number}/merge`)",
             "body": "=js:JSON.stringify({ merge_method: \"squash\", sha: $vars.pr.sha })",
             "headers": {
               "Content-Type": "application/json"
             },
-            "url": "=js:(`/repos/${$vars.findRepo.output.repo}/pulls/${$vars.pr.number}/merge`)"
+            "url": "=js:(`/repos/${$vars.findOwner.output.repo}/pulls/${$vars.pr.number}/merge`)"
           },
           "objectName": "http-request",
           "configuration": "=jsonString:{\"essentialConfiguration\":{\"responseAsFile\":false,\"connectorVersion\":\"1.6.0\",\"scriptRef\":null,\"customFieldsRequestDetails\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"},\"objectName\":\"http-request\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":\"POST\",\"path\":\"/http-request\",\"unifiedTypesCompatible\":true,\"savedJitInputFieldId\":\"in_http-request\"}}",
@@ -8498,6 +8416,16 @@
           },
           "var": "cfgContact"
         },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
         "cfgSameFault": {
           "type": "number",
           "description": "",
@@ -8621,8 +8549,8 @@
             "method": "POST",
             "targetConnector": "uipath-microsoft-github",
             "connection": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
-            "path": "=js:`/repos/${$vars.findRepo.output.repo}/issues/${$vars.pr.number}/comments`",
-            "url": "=js:`/repos/${$vars.findRepo.output.repo}/issues/${$vars.pr.number}/comments`",
+            "path": "=js:`/repos/${$vars.findOwner.output.repo}/issues/${$vars.pr.number}/comments`",
+            "url": "=js:`/repos/${$vars.findOwner.output.repo}/issues/${$vars.pr.number}/comments`",
             "headers": {
               "Content-Type": "application/json"
             },
@@ -9224,8 +9152,8 @@
             "method": "PATCH",
             "targetConnector": "uipath-microsoft-github",
             "connection": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
-            "path": "=js:`/repos/${$vars.findRepo.output.repo}/pulls/${$vars.pr.number}`",
-            "url": "=js:`/repos/${$vars.findRepo.output.repo}/pulls/${$vars.pr.number}`",
+            "path": "=js:`/repos/${$vars.findOwner.output.repo}/pulls/${$vars.pr.number}`",
+            "url": "=js:`/repos/${$vars.findOwner.output.repo}/pulls/${$vars.pr.number}`",
             "headers": {
               "Content-Type": "application/json"
             },
@@ -9587,6 +9515,16 @@
             "fieldType": "string"
           },
           "var": "cfgContact"
+        },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
         },
         "cfgSameFault": {
           "type": "number",
@@ -9982,6 +9920,16 @@
           },
           "var": "cfgContact"
         },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
         "cfgSameFault": {
           "type": "number",
           "description": "",
@@ -10121,7 +10069,7 @@
         }
       },
       "inputs": {
-        "script": "\n  // Everything that would otherwise end in silence comes here: one task, for the person who can\n  // act on it. The order matters: what happened last counts.\n  const f = $vars.fault?.output || $vars.readEvent?.output || {};\n  const run = $vars.dispatch?.output && $vars.dispatch?.output.body ? $vars.dispatch?.output.body : {};\n  const result = $vars.runResult?.output || {};\n  const pr = $vars.pr || {};\n  const owner = $vars.findOwner?.output || {};\n  const evidence = $vars.route?.output ? $vars.route?.output.evidence : {};\n  const title = $vars.compare?.output && $vars.compare?.output.title ? $vars.compare?.output.title : f.processName || \"unknown process\";\n  const contact = $vars.cfgContact;\n  const reviewer = owner.ownerEmail || contact;\n  // An HTTP step keeps its error details in output, every other step in error.\n  const says = (error     , output     ) => {\n    const e = error && typeof error === \"object\" ? error : output || {};\n    // The connector wraps a service's own words: \"Received failure from vendor system\", \"HTTP Status: 409 - ...\".\n    return [e.status, e.message, e.detail]\n      .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n      .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  };\n  const steps                       = [\n    [\"Looking up the job in Orchestrator\", $vars.fault?.error, null],\n    [\"Reading the earlier faults from Orchestrator\", $vars.readFaults?.error, $vars.readFaults?.output],\n    [\"Reading the open tasks from Orchestrator\", $vars.readTasks?.error, $vars.readTasks?.output],\n    [\"Comparing the fault with earlier ones\", $vars.compare?.error, null],\n    [\"Reading the owners from Data Fabric (SolutionTeamAssignee)\", $vars.ownersOf?.error, null],\n    [\"Reading the robot log from Orchestrator\", $vars.getLogs?.error, $vars.getLogs?.output],\n    [\"Preparing the question for Jev\", $vars.buildJev?.error, null],\n    [\"Asking Jev\", $vars.askJev?.error, null],\n    [\"Asking Gemini about the screenshot\", $vars.askGemini?.error, $vars.askGemini?.output],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error, null],\n    [\"Finding the owner\", $vars.findOwner?.error, null],\n    [\"Reading the repository from Data Fabric (TriageProcess)\", $vars.repoOf?.error, null],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error, $vars.dispatch?.output],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitRun?.error, null],\n    [\"Reading the result of the fix Action\", $vars.readArtifacts?.error, $vars.readArtifacts?.output],\n    [\"Reading the pull request\", $vars.readPr?.error, $vars.readPr?.output],\n    [\"Posting your notes on the pull request\", $vars.commentReject?.error, $vars.commentReject?.output],\n    [\"Closing the pull request\", $vars.closePr?.error, $vars.closePr?.output],\n  ];\n  const broken = steps.find((s) => Boolean(s[1]));\n\n  let ask = \"\";\n  let what = \"\";\n  let link = run.html_url || \"\";\n  let to = reviewer;\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1], broken[2]) || \"no details\");\n    link = pr.url || link;\n    to = contact;\n  } else if ($vars.merge?.error || ($vars.merge?.output && $vars.merge?.output.body)) {\n    ask = \"Not merged\";\n    what = \"You approved pull request #\" + pr.number + \", but GitHub did not merge it: \" + ($vars.merge?.error ? says($vars.merge?.error, $vars.merge?.output) : \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n    link = pr.url;\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\";\n    what = \"The fix Action found no fix that passes the checks. The diagnosis is in issue #\" + result.number + \".\";\n    link = result.url;\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n    link = result.url;\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.runEnded === true\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if ($vars.findRepo?.output && $vars.findRepo?.output.repoMissing) {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but TriageProcess has no complete row for process key \" + f.processKey + \" (repository, workflow file and branch), so no fix was started.\";\n    to = contact;\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    what = \"SolutionTeamAssignee has \" + owner.matches + \" owners for process \" + f.processName + \", application \" + (owner.app || \"(not recognised)\") + \", team \" + owner.team + \". It needs exactly one, so nobody else was told about this fault.\";\n    to = contact;\n  } else {\n    ask = \"Decide what to do\";\n    what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + title,\n    what: what,\n    link: link || \"\",\n    process: f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: evidence.logTail || ($vars.buildJev?.output ? $vars.buildJev?.output.logTail : \"\") || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: $vars.route?.output ? $vars.route?.output.lane : \"\",\n    verdicts: $vars.route?.output ? $vars.route?.output.verdicts : {},\n    pullRequestUrl: pr.url || \"\",\n  };\n"
+        "script": "\n  // Everything that would otherwise end in silence comes here: one task, for the person who can\n  // act on it. The order matters: what happened last counts.\n  const f = $vars.fault?.output || $vars.readEvent?.output || {};\n  const run = $vars.dispatch?.output && $vars.dispatch?.output.body ? $vars.dispatch?.output.body : {};\n  const result = $vars.runResult?.output || {};\n  const pr = $vars.pr || {};\n  const owner = $vars.findOwner?.output || {};\n  const evidence = $vars.route?.output ? $vars.route?.output.evidence : {};\n  const title = $vars.compare?.output && $vars.compare?.output.title ? $vars.compare?.output.title : f.processName || \"unknown process\";\n  const contact = $vars.cfgContact;\n  const reviewer = owner.ownerEmail || contact;\n  // An HTTP step keeps its error details in output, every other step in error.\n  const says = (error     , output     ) => {\n    const e = error && typeof error === \"object\" ? error : output || {};\n    // The connector wraps a service's own words: \"Received failure from vendor system\", \"HTTP Status: 409 - ...\".\n    return [e.status, e.message, e.detail]\n      .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n      .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  };\n  const steps                       = [\n    [\"Looking up the job in Orchestrator\", $vars.fault?.error, null],\n    [\"Reading the earlier faults from Orchestrator\", $vars.readFaults?.error, $vars.readFaults?.output],\n    [\"Reading the open tasks from Orchestrator\", $vars.readTasks?.error, $vars.readTasks?.output],\n    [\"Comparing the fault with earlier ones\", $vars.compare?.error, null],\n    [\"Reading the setup of the process from Data Fabric (FaultTriageConfig)\", $vars.configOf?.error, null],\n    [\"Reading the robot log from Orchestrator\", $vars.getLogs?.error, $vars.getLogs?.output],\n    [\"Preparing the question for Jev\", $vars.buildJev?.error, null],\n    [\"Asking Jev\", $vars.askJev?.error, null],\n    [\"Asking Gemini about the screenshot\", $vars.askGemini?.error, $vars.askGemini?.output],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error, null],\n    [\"Finding the owner and the repository\", $vars.findOwner?.error, null],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error, $vars.dispatch?.output],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitRun?.error, null],\n    [\"Reading the result of the fix Action\", $vars.readArtifacts?.error, $vars.readArtifacts?.output],\n    [\"Reading the pull request\", $vars.readPr?.error, $vars.readPr?.output],\n    [\"Posting your notes on the pull request\", $vars.commentReject?.error, $vars.commentReject?.output],\n    [\"Closing the pull request\", $vars.closePr?.error, $vars.closePr?.output],\n  ];\n  const broken = steps.find((s) => Boolean(s[1]));\n\n  let ask = \"\";\n  let what = \"\";\n  let link = run.html_url || \"\";\n  let to = reviewer;\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1], broken[2]) || \"no details\");\n    link = pr.url || link;\n    to = contact;\n  } else if ($vars.merge?.error || ($vars.merge?.output && $vars.merge?.output.body)) {\n    ask = \"Not merged\";\n    what = \"You approved pull request #\" + pr.number + \", but GitHub did not merge it: \" + ($vars.merge?.error ? says($vars.merge?.error, $vars.merge?.output) : \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n    link = pr.url;\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\";\n    what = \"The fix Action found no fix that passes the checks. The diagnosis is in issue #\" + result.number + \".\";\n    link = result.url;\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n    link = result.url;\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.runEnded === true\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    const at = \"process \" + f.processName + \", application \" + owner.app;\n    what = (!owner.app\n      ? \"It is not clear which application of process \" + f.processName + \" failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription.\"\n      : owner.matches === 1\n        ? \"FaultTriageConfig has no \" + owner.ownerColumn + \" for \" + at + \".\"\n        : \"FaultTriageConfig has \" + owner.matches + \" rows for \" + at + \". It needs exactly one.\")\n      + \"\\nNobody else was told about this fault.\";\n    to = contact;\n  } else if ($vars.route?.output.lane === \"code\" && owner.repoMissing) {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but FaultTriageConfig has \" + (owner.repo ? \"the repository \\\"\" + owner.repo + \"\\\"\" : \"no repository\") + \" for process \" + f.processName + \", application \" + owner.app + \". It must look like owner/name. No fix was started.\";\n    to = contact;\n  } else {\n    ask = \"Decide what to do\";\n    what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + title,\n    what: what,\n    link: link || \"\",\n    process: f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: evidence.logTail || ($vars.buildJev?.output ? $vars.buildJev?.output.logTail : \"\") || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: $vars.route?.output ? $vars.route?.output.lane : \"\",\n    verdicts: $vars.route?.output ? $vars.route?.output.verdicts : {},\n    pullRequestUrl: pr.url || \"\",\n  };\n"
       }
     },
     {
@@ -10627,6 +10575,16 @@
           },
           "var": "cfgContact"
         },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
         "cfgSameFault": {
           "type": "number",
           "description": "",
@@ -10801,12 +10759,12 @@
       "id": "edge_16",
       "sourceNodeId": "isHandled",
       "sourcePort": "false",
-      "targetNodeId": "ownersOf",
+      "targetNodeId": "configOf",
       "targetPort": "input"
     },
     {
       "id": "edge_20",
-      "sourceNodeId": "ownersOf",
+      "sourceNodeId": "configOf",
       "sourcePort": "output",
       "targetNodeId": "notMapped",
       "targetPort": "input"
@@ -10948,368 +10906,347 @@
       "id": "edge_40",
       "sourceNodeId": "byLane",
       "sourcePort": "case-case_3",
-      "targetNodeId": "repoOf",
-      "targetPort": "input"
-    },
-    {
-      "id": "edge_44",
-      "sourceNodeId": "repoOf",
-      "sourcePort": "output",
-      "targetNodeId": "findRepo",
-      "targetPort": "input"
-    },
-    {
-      "id": "edge_45",
-      "sourceNodeId": "findRepo",
-      "sourcePort": "success",
       "targetNodeId": "repoMissing",
       "targetPort": "input"
     },
     {
-      "id": "edge_46",
+      "id": "edge_41",
       "sourceNodeId": "repoMissing",
       "sourcePort": "false",
       "targetNodeId": "dispatch",
       "targetPort": "input"
     },
     {
-      "id": "edge_47",
+      "id": "edge_42",
       "sourceNodeId": "dispatch",
       "sourcePort": "default",
       "targetNodeId": "waitRun",
       "targetPort": "input"
     },
     {
-      "id": "edge_48",
+      "id": "edge_43",
       "sourceNodeId": "waitRun",
       "sourcePort": "start",
       "targetNodeId": "pause",
       "targetPort": "input"
     },
     {
-      "id": "edge_49",
+      "id": "edge_44",
       "sourceNodeId": "pause",
       "sourcePort": "output",
       "targetNodeId": "readRun",
       "targetPort": "input"
     },
     {
-      "id": "edge_50",
+      "id": "edge_45",
       "sourceNodeId": "readRun",
       "sourcePort": "default",
       "targetNodeId": "waitRun",
       "targetPort": "continue"
     },
     {
-      "id": "edge_51",
+      "id": "edge_46",
       "sourceNodeId": "waitRun",
       "sourcePort": "success",
       "targetNodeId": "readArtifacts",
       "targetPort": "input"
     },
     {
-      "id": "edge_52",
+      "id": "edge_47",
       "sourceNodeId": "readArtifacts",
       "sourcePort": "default",
       "targetNodeId": "runResult",
       "targetPort": "input"
     },
     {
-      "id": "edge_53",
+      "id": "edge_48",
       "sourceNodeId": "runResult",
       "sourcePort": "success",
       "targetNodeId": "gotPr",
       "targetPort": "input"
     },
     {
-      "id": "edge_54",
+      "id": "edge_49",
       "sourceNodeId": "gotPr",
       "sourcePort": "true",
       "targetNodeId": "readPr",
       "targetPort": "input"
     },
     {
-      "id": "edge_55",
+      "id": "edge_50",
       "sourceNodeId": "readPr",
       "sourcePort": "default",
       "targetNodeId": "mergeApproval",
       "targetPort": "input"
     },
     {
-      "id": "edge_56",
+      "id": "edge_51",
       "sourceNodeId": "mergeApproval",
       "sourcePort": "outcome-approve-merge",
       "targetNodeId": "merge",
       "targetPort": "input"
     },
     {
-      "id": "edge_57",
+      "id": "edge_52",
       "sourceNodeId": "merge",
       "sourcePort": "default",
       "targetNodeId": "merged",
       "targetPort": "input"
     },
     {
-      "id": "edge_58",
+      "id": "edge_53",
       "sourceNodeId": "merged",
       "sourcePort": "true",
       "targetNodeId": "end4",
       "targetPort": "input"
     },
     {
-      "id": "edge_59",
+      "id": "edge_54",
       "sourceNodeId": "mergeApproval",
       "sourcePort": "outcome-reject",
       "targetNodeId": "rejectNote",
       "targetPort": "input"
     },
     {
-      "id": "edge_60",
+      "id": "edge_55",
       "sourceNodeId": "rejectNote",
       "sourcePort": "success",
       "targetNodeId": "commentReject",
       "targetPort": "input"
     },
     {
-      "id": "edge_61",
+      "id": "edge_56",
       "sourceNodeId": "commentReject",
       "sourcePort": "default",
       "targetNodeId": "closePr",
       "targetPort": "input"
     },
     {
-      "id": "edge_62",
+      "id": "edge_57",
       "sourceNodeId": "closePr",
       "sourcePort": "default",
       "targetNodeId": "end5",
       "targetPort": "input"
     },
     {
-      "id": "edge_63",
+      "id": "edge_58",
       "sourceNodeId": "gotPr",
       "sourcePort": "false",
       "targetNodeId": "gotComment",
       "targetPort": "input"
     },
     {
-      "id": "edge_64",
+      "id": "edge_59",
       "sourceNodeId": "gotComment",
       "sourcePort": "true",
       "targetNodeId": "endTracked",
       "targetPort": "input"
     },
     {
-      "id": "edge_65",
+      "id": "edge_60",
       "sourceNodeId": "gotComment",
       "sourcePort": "false",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_66",
+      "id": "edge_61",
       "sourceNodeId": "byLane",
       "sourcePort": "default",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_67",
+      "id": "edge_62",
       "sourceNodeId": "explain",
       "sourcePort": "success",
       "targetNodeId": "tellPerson",
       "targetPort": "input"
     },
     {
-      "id": "edge_68",
+      "id": "edge_63",
       "sourceNodeId": "tellPerson",
       "sourcePort": "outcome-done",
       "targetNodeId": "endTold",
       "targetPort": "input"
     },
     {
-      "id": "edge_69",
+      "id": "edge_64",
       "sourceNodeId": "lookupJob",
       "sourcePort": "error",
       "targetNodeId": "fault",
       "targetPort": "input"
     },
     {
-      "id": "edge_70",
+      "id": "edge_65",
       "sourceNodeId": "fault",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_71",
+      "id": "edge_66",
       "sourceNodeId": "readFaults",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_72",
+      "id": "edge_67",
       "sourceNodeId": "readTasks",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_73",
+      "id": "edge_68",
       "sourceNodeId": "compare",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_74",
+      "id": "edge_69",
       "sourceNodeId": "askSameFault",
       "sourcePort": "error",
       "targetNodeId": "handled",
       "targetPort": "input"
     },
     {
-      "id": "edge_75",
+      "id": "edge_70",
       "sourceNodeId": "handled",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_76",
-      "sourceNodeId": "ownersOf",
+      "id": "edge_71",
+      "sourceNodeId": "configOf",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_77",
+      "id": "edge_72",
       "sourceNodeId": "getLogs",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_78",
+      "id": "edge_73",
       "sourceNodeId": "buildJev",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_79",
+      "id": "edge_74",
       "sourceNodeId": "askJev",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_80",
+      "id": "edge_75",
       "sourceNodeId": "getShotLink",
       "sourcePort": "error",
       "targetNodeId": "route",
       "targetPort": "input"
     },
     {
-      "id": "edge_81",
+      "id": "edge_76",
       "sourceNodeId": "askGemini",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_82",
+      "id": "edge_77",
       "sourceNodeId": "route",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_83",
+      "id": "edge_78",
       "sourceNodeId": "findOwner",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_84",
+      "id": "edge_79",
       "sourceNodeId": "ownerMissing",
       "sourcePort": "true",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_85",
-      "sourceNodeId": "repoOf",
-      "sourcePort": "error",
-      "targetNodeId": "explain",
-      "targetPort": "input"
-    },
-    {
-      "id": "edge_86",
+      "id": "edge_80",
       "sourceNodeId": "repoMissing",
       "sourcePort": "true",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_87",
+      "id": "edge_81",
       "sourceNodeId": "dispatch",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_88",
+      "id": "edge_82",
       "sourceNodeId": "waitRun",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_89",
+      "id": "edge_83",
       "sourceNodeId": "readArtifacts",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_90",
+      "id": "edge_84",
       "sourceNodeId": "readPr",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_91",
+      "id": "edge_85",
       "sourceNodeId": "merge",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_92",
+      "id": "edge_86",
       "sourceNodeId": "merged",
       "sourcePort": "false",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_93",
+      "id": "edge_87",
       "sourceNodeId": "commentReject",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_94",
+      "id": "edge_88",
       "sourceNodeId": "closePr",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_95",
+      "id": "edge_89",
       "sourceNodeId": "debug",
       "sourcePort": "output",
       "targetNodeId": "readEvent",
@@ -14205,6 +14142,13 @@
         "defaultValue": "owner@example.com"
       },
       {
+        "id": "cfgWorkflowFile",
+        "name": "cfgWorkflowFile",
+        "direction": "inout",
+        "type": "string",
+        "defaultValue": "uipath-autofix.yml"
+      },
+      {
         "id": "cfgSameFault",
         "name": "cfgSameFault",
         "direction": "inout",
@@ -14719,6 +14663,15 @@
         "binding": {
           "nodeId": "endRefused",
           "outputId": "cfgContact"
+        }
+      },
+      {
+        "id": "endRefused.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endRefused",
+          "outputId": "cfgWorkflowFile"
         }
       },
       {
@@ -15338,6 +15291,15 @@
         }
       },
       {
+        "id": "endHandled.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endHandled",
+          "outputId": "cfgWorkflowFile"
+        }
+      },
+      {
         "id": "endHandled.cfgSameFault",
         "type": "number",
         "description": "",
@@ -15365,16 +15327,16 @@
         }
       },
       {
-        "id": "ownersOf.output",
+        "id": "configOf.output",
         "type": "object",
         "description": "The return value of the subflow",
         "binding": {
-          "nodeId": "ownersOf",
+          "nodeId": "configOf",
           "outputId": "output"
         }
       },
       {
-        "id": "ownersOf.error",
+        "id": "configOf.error",
         "type": "object",
         "description": "Error information if the node fails",
         "schema": {
@@ -15412,7 +15374,7 @@
           "additionalProperties": false
         },
         "binding": {
-          "nodeId": "ownersOf",
+          "nodeId": "configOf",
           "outputId": "error"
         }
       },
@@ -15711,6 +15673,15 @@
         "binding": {
           "nodeId": "endNotMapped",
           "outputId": "cfgContact"
+        }
+      },
+      {
+        "id": "endNotMapped.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endNotMapped",
+          "outputId": "cfgWorkflowFile"
         }
       },
       {
@@ -16185,6 +16156,15 @@
         }
       },
       {
+        "id": "endClosed.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endClosed",
+          "outputId": "cfgWorkflowFile"
+        }
+      },
+      {
         "id": "endClosed.cfgSameFault",
         "type": "number",
         "description": "",
@@ -16506,6 +16486,15 @@
         "binding": {
           "nodeId": "end2",
           "outputId": "cfgContact"
+        }
+      },
+      {
+        "id": "end2.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "end2",
+          "outputId": "cfgWorkflowFile"
         }
       },
       {
@@ -17111,6 +17100,15 @@
         }
       },
       {
+        "id": "end3.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "end3",
+          "outputId": "cfgWorkflowFile"
+        }
+      },
+      {
         "id": "end3.cfgSameFault",
         "type": "number",
         "description": "",
@@ -17135,110 +17133,6 @@
         "binding": {
           "nodeId": "end3",
           "outputId": "cfgCloseCause"
-        }
-      },
-      {
-        "id": "repoOf.output",
-        "type": "object",
-        "description": "The return value of the subflow",
-        "binding": {
-          "nodeId": "repoOf",
-          "outputId": "output"
-        }
-      },
-      {
-        "id": "repoOf.error",
-        "type": "object",
-        "description": "Error information if the node fails",
-        "schema": {
-          "$schema": "http://json-schema.org/draft-07/schema#",
-          "type": "object",
-          "required": [
-            "code",
-            "message",
-            "detail",
-            "category",
-            "status"
-          ],
-          "properties": {
-            "code": {
-              "type": "string",
-              "description": "Error code as a string"
-            },
-            "message": {
-              "type": "string",
-              "description": "High-level error message"
-            },
-            "detail": {
-              "type": "string",
-              "description": "Detailed error description"
-            },
-            "category": {
-              "type": "string",
-              "description": "Error category"
-            },
-            "status": {
-              "type": "integer",
-              "description": "HTTP status code"
-            }
-          },
-          "additionalProperties": false
-        },
-        "binding": {
-          "nodeId": "repoOf",
-          "outputId": "error"
-        }
-      },
-      {
-        "id": "findRepo.output",
-        "type": "object",
-        "description": "The return value of the script",
-        "binding": {
-          "nodeId": "findRepo",
-          "outputId": "output"
-        }
-      },
-      {
-        "id": "findRepo.error",
-        "type": "object",
-        "description": "Error information if the node fails",
-        "schema": {
-          "$schema": "http://json-schema.org/draft-07/schema#",
-          "type": "object",
-          "required": [
-            "code",
-            "message",
-            "detail",
-            "category",
-            "status"
-          ],
-          "properties": {
-            "code": {
-              "type": "string",
-              "description": "Error code as a string"
-            },
-            "message": {
-              "type": "string",
-              "description": "High-level error message"
-            },
-            "detail": {
-              "type": "string",
-              "description": "Detailed error description"
-            },
-            "category": {
-              "type": "string",
-              "description": "Error category"
-            },
-            "status": {
-              "type": "integer",
-              "description": "HTTP status code"
-            }
-          },
-          "additionalProperties": false
-        },
-        "binding": {
-          "nodeId": "findRepo",
-          "outputId": "error"
         }
       },
       {
@@ -17554,6 +17448,15 @@
         "binding": {
           "nodeId": "end4",
           "outputId": "cfgContact"
+        }
+      },
+      {
+        "id": "end4.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "end4",
+          "outputId": "cfgWorkflowFile"
         }
       },
       {
@@ -18354,6 +18257,15 @@
         }
       },
       {
+        "id": "end5.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "end5",
+          "outputId": "cfgWorkflowFile"
+        }
+      },
+      {
         "id": "end5.cfgSameFault",
         "type": "number",
         "description": "",
@@ -18675,6 +18587,15 @@
         "binding": {
           "nodeId": "endTracked",
           "outputId": "cfgContact"
+        }
+      },
+      {
+        "id": "endTracked.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endTracked",
+          "outputId": "cfgWorkflowFile"
         }
       },
       {
@@ -19069,6 +18990,15 @@
         "binding": {
           "nodeId": "endTold",
           "outputId": "cfgContact"
+        }
+      },
+      {
+        "id": "endTold.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endTold",
+          "outputId": "cfgWorkflowFile"
         }
       },
       {
@@ -19822,17 +19752,6 @@
         },
         "collapsed": false
       },
-      "findRepo": {
-        "position": {
-          "x": 5648,
-          "y": 320
-        },
-        "size": {
-          "width": 96,
-          "height": 96
-        },
-        "collapsed": false
-      },
       "repoMissing": {
         "position": {
           "x": 5840,
@@ -19979,7 +19898,7 @@
       "endHandled": {
         "position": {
           "x": 2752,
-          "y": 144
+          "y": 336
         },
         "size": {
           "width": 96,
@@ -19987,10 +19906,10 @@
         },
         "collapsed": false
       },
-      "ownersOf": {
+      "configOf": {
         "position": {
           "x": 2752,
-          "y": 336
+          "y": 144
         },
         "size": {
           "width": 96,
@@ -20002,17 +19921,6 @@
         "position": {
           "x": 3904,
           "y": 144
-        },
-        "size": {
-          "width": 96,
-          "height": 96
-        },
-        "collapsed": false
-      },
-      "repoOf": {
-        "position": {
-          "x": 5440,
-          "y": 272
         },
         "size": {
           "width": 96,
@@ -20287,10 +20195,10 @@
     }
   },
   "subflows": {
-    "ownersOf": {
+    "configOf": {
       "nodes": [
         {
-          "id": "ownersOfStart",
+          "id": "configOfStart",
           "type": "core.trigger.manual",
           "typeVersion": "1.0.0",
           "ui": {
@@ -20327,7 +20235,7 @@
           "inputs": {}
         },
         {
-          "id": "ownerRows",
+          "id": "configRows",
           "type": "core.datafabric.read",
           "typeVersion": "1.4",
           "ui": {
@@ -20346,7 +20254,7 @@
             }
           },
           "display": {
-            "label": "Read SolutionTeamAssignee",
+            "label": "Read FaultTriageConfig",
             "icon": "layers-arrow-up-right"
           },
           "outputs": {
@@ -20359,20 +20267,20 @@
           },
           "inputs": {
             "entityConfig": {
-              "entityName": "SolutionTeamAssignee",
+              "entityName": "FaultTriageConfig",
               "resultMode": "multiple",
               "_filters": [
                 {
                   "field": "processName",
                   "operator": "=",
-                  "value": "=js:$vars.ownersOfStart.output.processName"
+                  "value": "=js:$vars.configOfStart.output.processName"
                 }
               ]
             }
           }
         },
         {
-          "id": "ownerList",
+          "id": "configList",
           "type": "core.action.script",
           "typeVersion": "1.1",
           "ui": {
@@ -20451,7 +20359,7 @@
             }
           },
           "inputs": {
-            "script": "\n  const rows = $vars.ownerRows.output.results;\n  if (!Array.isArray(rows)) throw new Error(\"SolutionTeamAssignee returned no list.\");\n  return { results: rows.map((r     ) => ({ appName: r.appName, appDescription: r.appDescription, team: r.team, ownerEmail: r.ownerEmail })) };\n"
+            "script": "\n  const rows = $vars.configRows.output.results;\n  if (!Array.isArray(rows)) throw new Error(\"FaultTriageConfig returned no list.\");\n  // A cell that only looks filled counts as empty.\n  const text = (x     ) => String(x === undefined || x === null ? \"\" : x).trim();\n  return { results: rows.map((r     ) => ({\n    appName: text(r.appName), appDescription: text(r.appDescription), platformOwner: text(r.platformOwner), credentialsOwner: text(r.credentialsOwner),\n    codeReviewer: text(r.codeReviewer), repo: text(r.repo), baseBranch: text(r.baseBranch),\n  })) };\n"
           }
         },
         {
@@ -20487,7 +20395,7 @@
               "description": "",
               "source": {
                 "type": "jsExpression",
-                "expression": "$vars.ownerList.output.results",
+                "expression": "$vars.configList.output.results",
                 "fieldType": "array"
               },
               "var": "results"
@@ -20498,21 +20406,21 @@
       "edges": [
         {
           "id": "edge_17",
-          "sourceNodeId": "ownersOfStart",
+          "sourceNodeId": "configOfStart",
           "sourcePort": "output",
-          "targetNodeId": "ownerRows",
+          "targetNodeId": "configRows",
           "targetPort": "input"
         },
         {
           "id": "edge_18",
-          "sourceNodeId": "ownerRows",
+          "sourceNodeId": "configRows",
           "sourcePort": "output",
-          "targetNodeId": "ownerList",
+          "targetNodeId": "configList",
           "targetPort": "input"
         },
         {
           "id": "edge_19",
-          "sourceNodeId": "ownerList",
+          "sourceNodeId": "configList",
           "sourcePort": "success",
           "targetNodeId": "end",
           "targetPort": "input"
@@ -20525,7 +20433,7 @@
             "name": "processName",
             "direction": "in",
             "type": "string",
-            "triggerNodeId": "ownersOfStart"
+            "triggerNodeId": "configOfStart"
           },
           {
             "id": "results",
@@ -20536,34 +20444,34 @@
         ],
         "nodes": [
           {
-            "id": "ownersOfStart.output",
+            "id": "configOfStart.output",
             "type": "object",
             "description": "Data passed when manually triggering the workflow.",
             "binding": {
-              "nodeId": "ownersOfStart",
+              "nodeId": "configOfStart",
               "outputId": "output"
             }
           },
           {
-            "id": "ownerRows.output",
+            "id": "configRows.output",
             "type": "jsonSchema",
             "description": "Entity record queried by this node, or the matching records under \"results\"",
             "binding": {
-              "nodeId": "ownerRows",
+              "nodeId": "configRows",
               "outputId": "output"
             }
           },
           {
-            "id": "ownerList.output",
+            "id": "configList.output",
             "type": "object",
             "description": "The return value of the script",
             "binding": {
-              "nodeId": "ownerList",
+              "nodeId": "configList",
               "outputId": "output"
             }
           },
           {
-            "id": "ownerList.error",
+            "id": "configList.error",
             "type": "object",
             "description": "Error information if the node fails",
             "schema": {
@@ -20601,7 +20509,7 @@
               "additionalProperties": false
             },
             "binding": {
-              "nodeId": "ownerList",
+              "nodeId": "configList",
               "outputId": "error"
             }
           },
@@ -20611,337 +20519,6 @@
             "description": "",
             "binding": {
               "nodeId": "end",
-              "outputId": "results"
-            }
-          }
-        ],
-        "variableUpdates": {}
-      }
-    },
-    "repoOf": {
-      "nodes": [
-        {
-          "id": "repoOfStart",
-          "type": "core.trigger.manual",
-          "typeVersion": "1.0.0",
-          "ui": {
-            "position": {
-              "x": 256,
-              "y": 144
-            },
-            "size": {
-              "width": 96,
-              "height": 96
-            },
-            "collapsed": false,
-            "placeholder": {
-              "x": 256,
-              "y": 144
-            }
-          },
-          "display": {
-            "label": "Start",
-            "icon": "play"
-          },
-          "model": {
-            "type": "bpmn:StartEvent",
-            "entryPointId": true
-          },
-          "outputs": {
-            "output": {
-              "type": "object",
-              "description": "Data passed when manually triggering the workflow.",
-              "source": "null",
-              "var": "output"
-            }
-          },
-          "inputs": {}
-        },
-        {
-          "id": "repoRows",
-          "type": "core.datafabric.read",
-          "typeVersion": "1.4",
-          "ui": {
-            "position": {
-              "x": 448,
-              "y": 144
-            },
-            "size": {
-              "width": 96,
-              "height": 96
-            },
-            "collapsed": false,
-            "placeholder": {
-              "x": 448,
-              "y": 144
-            }
-          },
-          "display": {
-            "label": "Read TriageProcess",
-            "icon": "layers-arrow-up-right"
-          },
-          "outputs": {
-            "output": {
-              "type": "jsonSchema",
-              "description": "Entity record queried by this node, or the matching records under \"results\"",
-              "source": "=response",
-              "var": "output"
-            }
-          },
-          "inputs": {
-            "entityConfig": {
-              "entityName": "TriageProcess",
-              "resultMode": "multiple",
-              "_filters": [
-                {
-                  "field": "processKey",
-                  "operator": "=",
-                  "value": "=js:$vars.repoOfStart.output.processKey"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "id": "repoList",
-          "type": "core.action.script",
-          "typeVersion": "1.1",
-          "ui": {
-            "position": {
-              "x": 640,
-              "y": 144
-            },
-            "size": {
-              "width": 96,
-              "height": 96
-            },
-            "collapsed": false,
-            "placeholder": {
-              "x": 640,
-              "y": 144
-            }
-          },
-          "display": {
-            "label": "Hand the rows on",
-            "icon": "code"
-          },
-          "model": {
-            "type": "bpmn:ScriptTask"
-          },
-          "outputs": {
-            "output": {
-              "type": "object",
-              "description": "The return value of the script",
-              "source": "=result.response",
-              "var": "output",
-              "properties": {
-                "results": {
-                  "type": "array"
-                }
-              }
-            },
-            "error": {
-              "type": "object",
-              "description": "Error information if the node fails",
-              "source": "=Error",
-              "var": "error",
-              "schema": {
-                "$schema": "http://json-schema.org/draft-07/schema#",
-                "type": "object",
-                "required": [
-                  "code",
-                  "message",
-                  "detail",
-                  "category",
-                  "status"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "description": "Error code as a string"
-                  },
-                  "message": {
-                    "type": "string",
-                    "description": "High-level error message"
-                  },
-                  "detail": {
-                    "type": "string",
-                    "description": "Detailed error description"
-                  },
-                  "category": {
-                    "type": "string",
-                    "description": "Error category"
-                  },
-                  "status": {
-                    "type": "integer",
-                    "description": "HTTP status code"
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          },
-          "inputs": {
-            "script": "\n  const rows = $vars.repoRows.output.results;\n  if (!Array.isArray(rows)) throw new Error(\"TriageProcess returned no list.\");\n  return { results: rows.map((r     ) => ({ repoOwner: r.repoOwner, repoName: r.repoName, workflowFile: r.workflowFile, baseBranch: r.baseBranch })) };\n"
-          }
-        },
-        {
-          "id": "end6",
-          "type": "core.control.end",
-          "typeVersion": "1.0.0",
-          "ui": {
-            "position": {
-              "x": 832,
-              "y": 144
-            },
-            "size": {
-              "width": 96,
-              "height": 96
-            },
-            "collapsed": false,
-            "placeholder": {
-              "x": 832,
-              "y": 144
-            }
-          },
-          "display": {
-            "label": "End",
-            "icon": "circle-check"
-          },
-          "model": {
-            "type": "bpmn:EndEvent"
-          },
-          "inputs": {},
-          "outputs": {
-            "results": {
-              "type": "array",
-              "description": "",
-              "source": {
-                "type": "jsExpression",
-                "expression": "$vars.repoList.output.results",
-                "fieldType": "array"
-              },
-              "var": "results"
-            }
-          }
-        }
-      ],
-      "edges": [
-        {
-          "id": "edge_41",
-          "sourceNodeId": "repoOfStart",
-          "sourcePort": "output",
-          "targetNodeId": "repoRows",
-          "targetPort": "input"
-        },
-        {
-          "id": "edge_42",
-          "sourceNodeId": "repoRows",
-          "sourcePort": "output",
-          "targetNodeId": "repoList",
-          "targetPort": "input"
-        },
-        {
-          "id": "edge_43",
-          "sourceNodeId": "repoList",
-          "sourcePort": "success",
-          "targetNodeId": "end6",
-          "targetPort": "input"
-        }
-      ],
-      "variables": {
-        "globals": [
-          {
-            "id": "processKey",
-            "name": "processKey",
-            "direction": "in",
-            "type": "string",
-            "triggerNodeId": "repoOfStart"
-          },
-          {
-            "id": "results",
-            "name": "results",
-            "direction": "out",
-            "type": "array"
-          }
-        ],
-        "nodes": [
-          {
-            "id": "repoOfStart.output",
-            "type": "object",
-            "description": "Data passed when manually triggering the workflow.",
-            "binding": {
-              "nodeId": "repoOfStart",
-              "outputId": "output"
-            }
-          },
-          {
-            "id": "repoRows.output",
-            "type": "jsonSchema",
-            "description": "Entity record queried by this node, or the matching records under \"results\"",
-            "binding": {
-              "nodeId": "repoRows",
-              "outputId": "output"
-            }
-          },
-          {
-            "id": "repoList.output",
-            "type": "object",
-            "description": "The return value of the script",
-            "binding": {
-              "nodeId": "repoList",
-              "outputId": "output"
-            }
-          },
-          {
-            "id": "repoList.error",
-            "type": "object",
-            "description": "Error information if the node fails",
-            "schema": {
-              "$schema": "http://json-schema.org/draft-07/schema#",
-              "type": "object",
-              "required": [
-                "code",
-                "message",
-                "detail",
-                "category",
-                "status"
-              ],
-              "properties": {
-                "code": {
-                  "type": "string",
-                  "description": "Error code as a string"
-                },
-                "message": {
-                  "type": "string",
-                  "description": "High-level error message"
-                },
-                "detail": {
-                  "type": "string",
-                  "description": "Detailed error description"
-                },
-                "category": {
-                  "type": "string",
-                  "description": "Error category"
-                },
-                "status": {
-                  "type": "integer",
-                  "description": "HTTP status code"
-                }
-              },
-              "additionalProperties": false
-            },
-            "binding": {
-              "nodeId": "repoList",
-              "outputId": "error"
-            }
-          },
-          {
-            "id": "end6.results",
-            "type": "array",
-            "description": "",
-            "binding": {
-              "nodeId": "end6",
               "outputId": "results"
             }
           }

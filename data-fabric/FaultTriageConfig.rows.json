@@ -1,0 +1,20 @@
+[
+  {
+    "processName": "InvoiceEntry",
+    "appName": "Invoice portal",
+    "appDescription": "The web portal where the robot types the invoice header and lines and submits the invoice, including its sign-in, password and error pages.",
+    "platformOwner": "owner@example.com",
+    "credentialsOwner": "owner@example.com",
+    "codeReviewer": "owner@example.com",
+    "repo": "marcelocruzrpa/invoice-entry-demo"
+  },
+  {
+    "processName": "InvoiceEntry",
+    "appName": "InvoiceEntry robot",
+    "appDescription": "The robot's own work outside the portal: reading and checking the invoice data, dates, amounts, calculations, and its own files such as Excel.",
+    "platformOwner": "owner@example.com",
+    "credentialsOwner": "owner@example.com",
+    "codeReviewer": "owner@example.com",
+    "repo": "marcelocruzrpa/invoice-entry-demo"
+  }
+]

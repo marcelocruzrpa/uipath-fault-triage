@@ -1447,17 +1447,11 @@ const quickFormV1_9Definition = {
 
 // Data Fabric steps cannot report their own errors; a sub-flow around them can. An End inside a
 // sub-flow returns null when it maps a Data Fabric result directly, so a script hands the rows on.
-const readOwnersFlow = flow("readOwners").name("Read the owners")
+const readConfigFlow = flow("readConfig").name("Read the setup of the process")
   .input({ processName: types.string }).output({ results: types.array })
-  .step("ownerRows", dataFabricRead({ entity: "SolutionTeamAssignee", filters: [{ field: "processName", value: input("processName") }], resultMode: "multiple" }), { version: "1.4", label: "Read SolutionTeamAssignee" })
-  .step("ownerList", script(script_ownerList, { returns: { results: "array" } }), { version: "1.1", label: "Hand the rows on" })
-  .return({ results: out("ownerList", "results") })
-  .build();
-const readRepoFlow = flow("readRepo").name("Read the repository")
-  .input({ processKey: types.string }).output({ results: types.array })
-  .step("repoRows", dataFabricRead({ entity: "TriageProcess", filters: [{ field: "processKey", value: input("processKey") }], resultMode: "multiple" }), { version: "1.4", label: "Read TriageProcess" })
-  .step("repoList", script(script_repoList, { returns: { results: "array" } }), { version: "1.1", label: "Hand the rows on" })
-  .return({ results: out("repoList", "results") })
+  .step("configRows", dataFabricRead({ entity: "FaultTriageConfig", filters: [{ field: "processName", value: input("processName") }], resultMode: "multiple" }), { version: "1.4", label: "Read FaultTriageConfig" })
+  .step("configList", script(script_configList, { returns: { results: "array" } }), { version: "1.1", label: "Hand the rows on" })
+  .return({ results: out("configList", "results") })
   .build();
 
 export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
@@ -1494,6 +1488,7 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .var("runEnded", types.boolean, false)
   .var("replayed", types.boolean, false)
   .var("cfgContact", types.string, "owner@example.com")
+  .var("cfgWorkflowFile", types.string, "uipath-autofix.yml")
   .var("cfgSameFault", types.number, 0.9)
   .var("cfgMaybeSame", types.number, 0.5)
   .var("cfgCloseCause", types.number, 0.5)
@@ -1522,10 +1517,10 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .branch("isHandled", js`$vars.handled.output.quiet === true`, (t) => t
     .return({ outcome: js`"already_handled"`, lane: js`""`, verdicts: js`({})`, model: js`""`, modelReason: out("handled", "reason"), pullRequestUrl: js`""` }, { name: "endHandled", version: "1.0", label: "End: this fault is already being handled" }),
     (e) => e, { version: "1.4", label: "Already being handled?" })
-  .step("ownersOf", subflow(readOwnersFlow, { processName: out("fault", "processName") }), { label: "Read the owners of this process" })
+  .step("configOf", subflow(readConfigFlow, { processName: out("fault", "processName") }), { label: "Read the setup of this process" })
   .stepToRef("error", "explain")
-  .branch("notMapped", js`$vars.ownersOf.output.results.length === 0`, (t) => t
-    .return({ outcome: js`"not_mapped"`, lane: js`""`, verdicts: js`({})`, model: js`""`, modelReason: js`""`, pullRequestUrl: js`""` }, { name: "endNotMapped", version: "1.0", label: "End: process not in SolutionTeamAssignee" }),
+  .branch("notMapped", js`$vars.configOf.output.results.length === 0`, (t) => t
+    .return({ outcome: js`"not_mapped"`, lane: js`""`, verdicts: js`({})`, model: js`""`, modelReason: js`""`, pullRequestUrl: js`""` }, { name: "endNotMapped", version: "1.0", label: "End: process not in FaultTriageConfig" }),
     (e) => e, { version: "1.4", label: "Process not mapped?" })
   .step("getLogs", http({ url: "/odata/RobotLogs", headers: { "X-UIPATH-OrganizationUnitId": out("fault", "folderId") }, query: { $filter: js`\`JobKey eq \${$vars.fault.output.jobKey}\``, $orderby: "TimeStamp desc", $top: "20" }, managed: true, connection: "492aeb15-59a0-4e5c-bc65-e5dd247be6d5", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-uipath-orchestrator", returns: { value: "array" } }), { version: "2.7", label: "Read the job's log tail" })
   .stepToRef("error", "explain")
@@ -1544,7 +1539,7 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
     .stepToRef("error", "explain"), (e) => e, { version: "1.4", label: "Screenshot analysis needed?" })
   .step("route", script(script_route, { returns: { lane: "string", model: "string", maxTurns: "number", modelReason: "string", verdicts: "object", evidence: "object", dispatchBody: "object" } }), { version: "1.1", label: "Pick the fix lane and Claude model" })
   .stepToRef("error", "explain")
-  .step("findOwner", script(script_findOwner, { returns: { app: "string", appProbability: "number", team: "string", ownerEmail: "string", matches: "number", ownerMissing: "boolean" } }), { version: "1.1", label: "Find the owner for this app and team" })
+  .step("findOwner", script(script_findOwner, { returns: { app: "string", appProbability: "number", ownerColumn: "string", ownerEmail: "string", matches: "number", ownerMissing: "boolean", repo: "string", baseBranch: "string", repoMissing: "boolean" } }), { version: "1.1", label: "Find the owner and the repository" })
   .stepToRef("error", "explain")
   .branch("ownerMissing", js`$vars.findOwner.output.ownerMissing === true`, (t) => t
     .stepToRef("explain"), (e) => e, { version: "1.4", label: "Owner missing?" })
@@ -1556,35 +1551,32 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
       .step("credTask", hitl({ variant: "quick-form", title: "=js:\"Fix the sign-in: \" + $vars.compare.output.title", priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: "=js:$vars.findOwner.output.ownerEmail" } }, fields: [{ id: "process", label: "Process", type: "string", direction: "input", value: out("route", "evidence.process"), controlType: "textarea" }, { id: "application", label: "Application", type: "string", direction: "input", value: out("findOwner", "app") }, { id: "jobkey", label: "Job key", type: "string", direction: "input", value: out("route", "evidence.jobKey"), controlType: "textarea" }, { id: "error", label: "Error", type: "string", direction: "input", value: out("route", "evidence.error"), controlType: "textarea" }, { id: "logtail", label: "Log tail", type: "string", direction: "input", value: out("route", "evidence.logTail"), controlType: "textarea" }, { id: "jev", label: "Jev's answers", type: "string", direction: "input", value: out("route", "evidence.jev"), controlType: "textarea" }, { id: "screen", label: "Gemini's screen answer", type: "string", direction: "input", value: out("route", "evidence.screen"), controlType: "textarea" }, { id: "reasons", label: "Why this lane", type: "string", direction: "input", value: out("route", "evidence.reasons"), controlType: "textarea" }, { id: "screenshot", label: "Screenshot link", type: "string", direction: "input", value: out("route", "evidence.screenshot"), controlType: "textarea" }, { id: "crednote", label: "Note", type: "string", direction: "output", controlType: "textarea", description: "What you did outside the flow." }], outcomes: ["Done"] }), { version: "1.9", label: "Credential-owner task" })
       .return({ outcome: js`"task_created"`, lane: out("route", "lane"), verdicts: out("route", "verdicts"), model: js`""`, modelReason: js`""`, pullRequestUrl: js`""` }, { name: "end3", version: "1.0", label: "End: handed to credential owner" }) },
     { value: "code", label: "Code", body: (b) => b
-      .step("repoOf", subflow(readRepoFlow, { processKey: out("fault", "processKey") }), { label: "Read the process's repository" })
-      .stepToRef("error", "explain")
-      .step("findRepo", script(script_findRepo, { returns: { repo: "string", owner: "string", name: "string", workflowFile: "string", baseBranch: "string", repoMissing: "boolean" } }), { version: "1.1", label: "Find the repository and fix Action" })
-      .branch("repoMissing", js`$vars.findRepo.output.repoMissing === true`, (t) => t
+      .branch("repoMissing", js`$vars.findOwner.output.repoMissing === true`, (t) => t
         .stepToRef("explain"), (e) => e, { version: "1.4", label: "Repository missing?" })
-      .step("dispatch", http({ returns: { workflow_run_id: "number", html_url: "string" }, url: js`\`/repos/\${$vars.findRepo.output.repo}/actions/workflows/\${$vars.findRepo.output.workflowFile}/dispatches\``, method: "POST", headers: { "Content-Type": "application/json" }, body: js`(JSON.stringify({ ref: $vars.findRepo.output.baseBranch, inputs: $vars.route.output.dispatchBody, return_run_details: true }))`, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Start the fix Action" })
+      .step("dispatch", http({ returns: { workflow_run_id: "number", html_url: "string" }, url: js`\`/repos/\${$vars.findOwner.output.repo}/actions/workflows/\${$vars.cfgWorkflowFile}/dispatches\``, method: "POST", headers: { "Content-Type": "application/json" }, body: js`(JSON.stringify({ ref: $vars.findOwner.output.baseBranch, inputs: $vars.route.output.dispatchBody, return_run_details: true }))`, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Start the fix Action" })
       .stepToRef("error", "explain")
       .doWhile("waitRun", js`$vars.runEnded !== true`, (w) => w
         .step("pause", delay({ duration: "PT2M" }), { version: "1.0", label: "Wait 2 minutes" })
-        .step("readRun", http({ url: js`\`/repos/\${$vars.findRepo.output.repo}/actions/runs/\${$vars.dispatch.output.body.workflow_run_id}\``, retryCount: 3, returns: { status: "string" }, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Read the Action's run", updates: { runEnded: js`$vars.readRun.output.body.status === "completed"` } }), { limit: 360, version: "1.0", label: "Wait for the fix Action, up to 12 hours" })
+        .step("readRun", http({ url: js`\`/repos/\${$vars.findOwner.output.repo}/actions/runs/\${$vars.dispatch.output.body.workflow_run_id}\``, retryCount: 3, returns: { status: "string" }, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Read the Action's run", updates: { runEnded: js`$vars.readRun.output.body.status === "completed"` } }), { limit: 360, version: "1.0", label: "Wait for the fix Action, up to 12 hours" })
       .onError((h) => h.stepToRef("explain"))
-      .step("readArtifacts", http({ url: js`\`/repos/\${$vars.findRepo.output.repo}/actions/runs/\${$vars.dispatch.output.body.workflow_run_id}/artifacts\``, query: { per_page: "100" }, retryCount: 3, returns: { artifacts: "array" }, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Read the result of the fix Action" })
+      .step("readArtifacts", http({ url: js`\`/repos/\${$vars.findOwner.output.repo}/actions/runs/\${$vars.dispatch.output.body.workflow_run_id}/artifacts\``, query: { per_page: "100" }, retryCount: 3, returns: { artifacts: "array" }, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Read the result of the fix Action" })
       .stepToRef("error", "explain")
       .step("runResult", script(script_runResult, { returns: { kind: "string", number: "number", url: "string" } }), { version: "1.1", label: "Pull request, issue, comment or nothing" })
       .branch("gotPr", js`$vars.runResult.output.kind === "pr"`, (p) => p
-        .step("readPr", http({ url: js`\`/repos/\${$vars.findRepo.output.repo}/pulls/\${$vars.runResult.output.number}\``, retryCount: 3, returns: { number: "number", html_url: "string", title: "string", body: "string", head: "object" }, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Read the pull request", updates: { pr: js`({ number: $vars.readPr.output.body.number, url: $vars.readPr.output.body.html_url, title: $vars.readPr.output.body.title, body: $vars.readPr.output.body.body, sha: $vars.readPr.output.body.head.sha })` } })
+        .step("readPr", http({ url: js`\`/repos/\${$vars.findOwner.output.repo}/pulls/\${$vars.runResult.output.number}\``, retryCount: 3, returns: { number: "number", html_url: "string", title: "string", body: "string", head: "object" }, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Read the pull request", updates: { pr: js`({ number: $vars.readPr.output.body.number, url: $vars.readPr.output.body.html_url, title: $vars.readPr.output.body.title, body: $vars.readPr.output.body.body, sha: $vars.readPr.output.body.head.sha })` } })
         .stepToRef("error", "explain")
         .stepSwitch("mergeApproval", hitl({ variant: "quick-form", title: "=js:\"Approve the fix: \" + $vars.compare.output.title", priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: "=js:$vars.findOwner.output.ownerEmail" } }, fields: [{ id: "prlink", label: "Pull request", type: "string", direction: "input", value: js`$vars.pr.url` }, { id: "prsummary", label: "Fix summary (what broke, root cause, change, build)", type: "string", direction: "input", value: js`$vars.pr.body`, controlType: "textarea" }, { id: "model", label: "Model used and why", type: "string", direction: "input", value: out("route", "modelReason") }, { id: "process", label: "Process", type: "string", direction: "input", value: out("route", "evidence.process"), controlType: "textarea" }, { id: "application", label: "Application", type: "string", direction: "input", value: out("findOwner", "app") }, { id: "jobkey", label: "Job key", type: "string", direction: "input", value: out("route", "evidence.jobKey"), controlType: "textarea" }, { id: "error", label: "Error", type: "string", direction: "input", value: out("route", "evidence.error"), controlType: "textarea" }, { id: "jev", label: "Jev's answers", type: "string", direction: "input", value: out("route", "evidence.jev"), controlType: "textarea" }, { id: "screen", label: "Gemini's screen answer", type: "string", direction: "input", value: out("route", "evidence.screen"), controlType: "textarea" }, { id: "screenshot", label: "Screenshot link", type: "string", direction: "input", value: out("route", "evidence.screenshot"), controlType: "textarea" }, { id: "mergenotes", label: "Notes", type: "string", direction: "output", controlType: "textarea", description: "Expected when you reject: they are posted on the pull request." }], outcomes: ["Approve merge", "Reject"], outcomePorts: true }), [
           { value: "Approve merge", body: (a) => a
-            .step("merge", http({ returns: { merged: "boolean", message: "string" }, url: js`(\`/repos/\${$vars.findRepo.output.repo}/pulls/\${$vars.pr.number}/merge\`)`, method: "PUT", headers: { "Content-Type": "application/json" }, body: js`JSON.stringify({ merge_method: "squash", sha: $vars.pr.sha })`, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Squash-merge the approved commit" })
+            .step("merge", http({ returns: { merged: "boolean", message: "string" }, url: js`(\`/repos/\${$vars.findOwner.output.repo}/pulls/\${$vars.pr.number}/merge\`)`, method: "PUT", headers: { "Content-Type": "application/json" }, body: js`JSON.stringify({ merge_method: "squash", sha: $vars.pr.sha })`, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Squash-merge the approved commit" })
             .stepToRef("error", "explain")
             .branch("merged", js`$vars.merge.output.body.merged === true`, (t) => t
               .return({ outcome: js`"merged"`, lane: out("route", "lane"), verdicts: out("route", "verdicts"), model: out("route", "model"), modelReason: out("route", "modelReason"), pullRequestUrl: js`$vars.pr.url` }, { name: "end4", version: "1.0", label: "End: fix merged" }),
               (e) => e.stepToRef("explain"), { version: "1.4", label: "GitHub confirmed the merge?" }) },
           { value: "Reject", body: (r) => r
             .step("rejectNote", script(script_rejectNote, { returns: { body: "string" } }), { version: "1.1", label: "Write the comment for GitHub" })
-            .step("commentReject", http({ url: js`\`/repos/\${$vars.findRepo.output.repo}/issues/\${$vars.pr.number}/comments\``, method: "POST", headers: { "Content-Type": "application/json" }, body: js`($vars.rejectNote.output.body)`, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Post the notes on the pull request" })
+            .step("commentReject", http({ url: js`\`/repos/\${$vars.findOwner.output.repo}/issues/\${$vars.pr.number}/comments\``, method: "POST", headers: { "Content-Type": "application/json" }, body: js`($vars.rejectNote.output.body)`, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Post the notes on the pull request" })
             .stepToRef("error", "explain")
-            .step("closePr", http({ url: js`\`/repos/\${$vars.findRepo.output.repo}/pulls/\${$vars.pr.number}\``, method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{\"state\":\"closed\"}", returns: { state: "string" }, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Close the pull request" })
+            .step("closePr", http({ url: js`\`/repos/\${$vars.findOwner.output.repo}/pulls/\${$vars.pr.number}\``, method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{\"state\":\"closed\"}", returns: { state: "string" }, managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-microsoft-github" }), { version: "2.7", label: "Close the pull request" })
             .stepToRef("error", "explain")
             .return({ outcome: js`"rejected"`, lane: out("route", "lane"), verdicts: out("route", "verdicts"), model: out("route", "model"), modelReason: out("route", "modelReason"), pullRequestUrl: js`$vars.pr.url` }, { name: "end5", version: "1.0", label: "End: fix rejected, pull request closed" }) },
         ], { version: "1.9", label: "Review the fix pull request" }), (n) => n, { version: "1.4", label: "Pull request?" })
@@ -1628,7 +1620,6 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
       end2: { position: { x: 3536, y: -64 }, size: { width: 96, height: 96 }, collapsed: false },
       credTask: { position: { x: 3344, y: 128 }, size: { width: 96, height: 96 }, collapsed: false },
       end3: { position: { x: 3536, y: 128 }, size: { width: 96, height: 96 }, collapsed: false },
-      findRepo: { position: { x: 3536, y: 320 }, size: { width: 96, height: 96 }, collapsed: false },
       repoMissing: { position: { x: 3728, y: 320 }, size: { width: 96, height: 96 }, collapsed: false },
       dispatch: { position: { x: 3920, y: 320 }, size: { width: 96, height: 96 }, collapsed: false },
       pause: { position: { x: 144, y: 112 }, size: { width: 96, height: 96 }, collapsed: false },
@@ -1659,8 +1650,8 @@ function script_buildJev($vars: FlowVars) {
   const state = "Process: " + ev.processName + "\n"
     + "Error: " + ev.error + "\n"
     + "Robot log tail, oldest to newest:\n" + logTail;
-  // One option per application mapped to this process in SolutionTeamAssignee.
-  const owners = $vars.ownersOf.output.results;
+  // One option per application mapped to this process in FaultTriageConfig.
+  const owners = $vars.configOf.output.results;
   const apps = owners
     .filter((r, i) => owners.findIndex((x) => x.appName === r.appName) === i)
     .map((r, i) => ({ key: "app_" + (i + 1), name: r.appName, text: r.appName + ": " + r.appDescription }));
@@ -1861,41 +1852,31 @@ function script_route($vars: FlowVars) {
 
 function script_findOwner($vars: FlowVars) {
   const lane = $vars.route.output.lane;
-  const team = lane === "infra" ? "Platform" : lane === "creds" ? "Credentials" : "Code review";
+  const column = lane === "infra" ? "platformOwner" : lane === "creds" ? "credentialsOwner" : "codeReviewer";
   // Jev's pick counts only for a mapped application and from cfgAppPick up.
   const answer = $vars.askJev.output.answers.app;
   const picked = $vars.buildJev.output.apps.find((x) => answer && x.key === answer.choice);
   const appProbability = picked ? answer.probabilities[picked.key] : 0;
   const app = picked && appProbability >= $vars.cfgAppPick ? picked.name : "";
-  const ofTeam = $vars.ownersOf.output.results.filter((r: any) => r.team === team);
+  const all = $vars.configOf.output.results;
   // An unsure fault often does not name its application. It can still go to a person when all
   // applications of the process have the same code reviewer.
-  const oneReviewer = ofTeam.length > 0 && ofTeam.every((r: any) => r.ownerEmail === ofTeam[0].ownerEmail);
-  const rows = lane === "unsure" && app === "" && oneReviewer ? ofTeam.slice(0, 1) : ofTeam.filter((r: any) => r.appName === app);
+  const oneReviewer = all.every((r: any) => r.codeReviewer === all[0].codeReviewer);
+  const rows = lane === "unsure" && app === "" && oneReviewer ? all.slice(0, 1) : all.filter((r: any) => r.appName === app);
+  const row: any = rows.length === 1 ? rows[0] : {};
+  const ownerEmail = row[column] || "";
+  const repo = row.repo || "";
   return {
     app: app,
     appProbability: appProbability,
-    team: team,
-    ownerEmail: rows.length === 1 ? rows[0].ownerEmail : "",
+    ownerColumn: column,
+    ownerEmail: ownerEmail,
     matches: rows.length,
-    ownerMissing: rows.length !== 1,
-  };
-}
-
-function script_findRepo($vars: FlowVars) {
-  // processKey is unique in TriageProcess, so there is at most one row.
-  const row = $vars.repoOf.output.results[0];
-  const owner = row && row.repoOwner ? row.repoOwner : "";
-  const name = row && row.repoName ? row.repoName : "";
-  const workflowFile = row && row.workflowFile ? row.workflowFile : "";
-  const baseBranch = row && row.baseBranch ? row.baseBranch : "";
-  return {
-    repo: owner + "/" + name,
-    owner: owner,
-    name: name,
-    workflowFile: workflowFile,
-    baseBranch: baseBranch,
-    repoMissing: !owner || !name || !workflowFile || !baseBranch,
+    ownerMissing: ownerEmail === "",
+    repo: repo,
+    baseBranch: row.baseBranch || "main",
+    // Only a code fix needs the repository.
+    repoMissing: !/^[\w.-]+\/[\w.-]+$/.test(repo),
   };
 }
 
@@ -2058,7 +2039,7 @@ function script_handled($vars: FlowVars) {
 function script_runResult($vars: FlowVars) {
   // The fix Action names an artifact after its result: result-pr-25, result-issue-18,
   // result-comment-7 or result-merged-12. None means that it failed, was stopped or was skipped.
-  const repo = "https://github.com/" + $vars.findRepo.output.repo;
+  const repo = "https://github.com/" + $vars.findOwner.output.repo;
   const hits = $vars.readArtifacts.output.body.artifacts
     .map((a: any) => ({ at: Date.parse(a.created_at) || 0, m: /^result-(pr|issue|comment|merged)-(\d+)$/.exec(String(a.name)) }))
     .filter((a: any) => a.m !== null)
@@ -2119,14 +2100,13 @@ function script_explain($vars: FlowVars) {
     ["Reading the earlier faults from Orchestrator", $vars.readFaults?.error, $vars.readFaults?.output],
     ["Reading the open tasks from Orchestrator", $vars.readTasks?.error, $vars.readTasks?.output],
     ["Comparing the fault with earlier ones", $vars.compare?.error, null],
-    ["Reading the owners from Data Fabric (SolutionTeamAssignee)", $vars.ownersOf?.error, null],
+    ["Reading the setup of the process from Data Fabric (FaultTriageConfig)", $vars.configOf?.error, null],
     ["Reading the robot log from Orchestrator", $vars.getLogs?.error, $vars.getLogs?.output],
     ["Preparing the question for Jev", $vars.buildJev?.error, null],
     ["Asking Jev", $vars.askJev?.error, null],
     ["Asking Gemini about the screenshot", $vars.askGemini?.error, $vars.askGemini?.output],
     ["Reading the answers of Jev and Gemini", $vars.route?.error, null],
-    ["Finding the owner", $vars.findOwner?.error, null],
-    ["Reading the repository from Data Fabric (TriageProcess)", $vars.repoOf?.error, null],
+    ["Finding the owner and the repository", $vars.findOwner?.error, null],
     ["Starting the fix Action on GitHub", $vars.dispatch?.error, $vars.dispatch?.output],
     ["Waiting for the fix Action on GitHub", $vars.waitRun?.error, null],
     ["Reading the result of the fix Action", $vars.readArtifacts?.error, $vars.readArtifacts?.output],
@@ -2163,13 +2143,19 @@ function script_explain($vars: FlowVars) {
     what = $vars.runEnded === true
       ? "The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which."
       : "The fix Action has not finished after 12 hours.";
-  } else if ($vars.findRepo?.output && $vars.findRepo?.output.repoMissing) {
-    ask = "Add the repository";
-    what = "This is a fault in the code, but TriageProcess has no complete row for process key " + f.processKey + " (repository, workflow file and branch), so no fix was started.";
-    to = contact;
   } else if (owner.ownerMissing) {
     ask = "Add the owner";
-    what = "SolutionTeamAssignee has " + owner.matches + " owners for process " + f.processName + ", application " + (owner.app || "(not recognised)") + ", team " + owner.team + ". It needs exactly one, so nobody else was told about this fault.";
+    const at = "process " + f.processName + ", application " + owner.app;
+    what = (!owner.app
+      ? "It is not clear which application of process " + f.processName + " failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription."
+      : owner.matches === 1
+        ? "FaultTriageConfig has no " + owner.ownerColumn + " for " + at + "."
+        : "FaultTriageConfig has " + owner.matches + " rows for " + at + ". It needs exactly one.")
+      + "\nNobody else was told about this fault.";
+    to = contact;
+  } else if ($vars.route?.output.lane === "code" && owner.repoMissing) {
+    ask = "Add the repository";
+    what = "This is a fault in the code, but FaultTriageConfig has " + (owner.repo ? "the repository \"" + owner.repo + "\"" : "no repository") + " for process " + f.processName + ", application " + owner.app + ". It must look like owner/name. No fix was started.";
     to = contact;
   } else {
     ask = "Decide what to do";
@@ -2194,14 +2180,13 @@ function script_explain($vars: FlowVars) {
   };
 }
 
-function script_ownerList($vars: FlowVars) {
-  const rows = $vars.ownerRows.output.results;
-  if (!Array.isArray(rows)) throw new Error("SolutionTeamAssignee returned no list.");
-  return { results: rows.map((r: any) => ({ appName: r.appName, appDescription: r.appDescription, team: r.team, ownerEmail: r.ownerEmail })) };
-}
-
-function script_repoList($vars: FlowVars) {
-  const rows = $vars.repoRows.output.results;
-  if (!Array.isArray(rows)) throw new Error("TriageProcess returned no list.");
-  return { results: rows.map((r: any) => ({ repoOwner: r.repoOwner, repoName: r.repoName, workflowFile: r.workflowFile, baseBranch: r.baseBranch })) };
+function script_configList($vars: FlowVars) {
+  const rows = $vars.configRows.output.results;
+  if (!Array.isArray(rows)) throw new Error("FaultTriageConfig returned no list.");
+  // A cell that only looks filled counts as empty.
+  const text = (x: any) => String(x === undefined || x === null ? "" : x).trim();
+  return { results: rows.map((r: any) => ({
+    appName: text(r.appName), appDescription: text(r.appDescription), platformOwner: text(r.platformOwner), credentialsOwner: text(r.credentialsOwner),
+    codeReviewer: text(r.codeReviewer), repo: text(r.repo), baseBranch: text(r.baseBranch),
+  })) };
 }
