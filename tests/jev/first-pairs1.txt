@@ -1,0 +1,28 @@
+SAME full  503 in other words           0.95
+SAME full  site not reachable           0.93
+SAME full  password expired             0.97
+SAME full  same button gone             0.74
+SAME full  same date bug                0.87
+SAME full  database down                0.87
+DIFF full  null, other activity         0.36
+DIFF full  format: date vs amount       0.31
+DIFF full  two elements gone            0.42
+DIFF full  401 vs 503                   0.19
+DIFF full  missing keys                 0.48
+DIFF full  password: CRM vs SAP         0.2
+DIFF full  same activity, other bug     0.35
+DIFF full  SQL: down vs bad column      0.08
+SAME title 503 in other words           0.95
+SAME title site not reachable           0.84
+SAME title password expired             0.33
+SAME title same button gone             0.77
+SAME title same date bug                0.73
+SAME title database down                0.88
+DIFF title null, other activity         0.66
+DIFF title format: date vs amount       0.82
+DIFF title two elements gone            0.54
+DIFF title 401 vs 503                   0.19
+DIFF title missing keys                 0.6
+DIFF title password: CRM vs SAP         0.23
+DIFF title same activity, other bug     0.16
+DIFF title SQL: down vs bad column      0.06

@@ -8,3 +8,5 @@ solution/FaultTriage/FaultTriage.bpmn
 dist/
 node_modules/
 __pycache__/
+tests/jev/cases.json
+tests/jev/bodies.json

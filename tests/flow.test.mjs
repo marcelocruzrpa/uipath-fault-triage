@@ -1,0 +1,58 @@
+// Tests of the flow's scripts: node --test tests/flow.test.mjs
+import assert from 'node:assert/strict'; import {test} from 'node:test'; import {F} from './functions.mjs';
+const K='11111111-2222-4333-8444-555555555555';
+const NRE='Object reference not set to an instance of an object.\r\n\r\nin Main.xaml\r\n    at Assign "Normalize Customer Note"\r\n    at Main "Main"\r\n\r\nSystem.NullReferenceException: Object reference not set to an instance of an object.\r\n   at X.Y()';
+const hook=(o={})=>JSON.stringify({Type:'job.faulted',OrganizationUnitId:1234567,Job:{Key:K,Info:'made up',EndTime:'2026-11-23T12:55:48.243Z',Release:{Name:'Evil',ProcessKey:'Evil'}},...o});
+const job={Id:9,Key:K,State:'Faulted',ReleaseName:'AutofixDemo',Release:{ProcessKey:'AutofixDemo'},EndTime:'2026-11-23T12:55:48.243Z',Info:NRE};
+const facts=(body,lookup,replay=false)=>{const readEvent={output:F.script_readEvent({eventBody:body})}; return F.script_fault({readEvent,replayed:replay,lookupJob:lookup});};
+const found=(j)=>({output:{body:{value:j?[j]:[]}}});
+test('facts come from Orchestrator, not from the message',()=>{const f=facts(hook(),found(job)); assert.equal(f.known,true); assert.equal(f.processName,'AutofixDemo'); assert.equal(f.error,NRE); assert.match(f.faultsFilter,/ReleaseName eq 'AutofixDemo' and EndTime le 2026-11-23T12:55:48\.243Z and EndTime ge 2026-11-16T/);});
+test('refuses: unknown job, job that did not fail, unreadable message, unknown folder',()=>{
+  assert.equal(facts(hook(),found(null)).known,false); assert.equal(facts(hook(),found({...job,State:'Successful'})).known,false);
+  for(const b of ['','{','null','[]','{"Job":{"Key":"1 or true"}}']){const e=F.script_readEvent({eventBody:b}); assert.equal(e.jobKey,'00000000-0000-0000-0000-000000000000',b); assert.equal(e.folderId,'0');}
+  for(const status of [400,403,404]) assert.equal(facts(hook(),{error:true,output:{status}}).known,false);});
+test('a broken Orchestrator is not a refusal',()=>assert.throws(()=>facts(hook(),{error:true,output:{status:502,message:'Bad gateway'}}),/502/));
+test('replay takes the message, with readable text',()=>{const f=facts(hook({Job:{Key:K,Info:'A \\r\\n at \\"B\\"',Release:{Name:"O'Neil",ProcessKey:'P'}},Timestamp:'2026-12-09T10:00:00Z'}),undefined,true); assert.equal(f.error,'A \n at "B"'); assert.match(f.tasksFilter,/contains\(Title, 'O''Neil'\)/); assert.equal(f.faultedAt,'2026-12-09T10:00:00.000Z');});
+const cmp=(me,others=[],titles=[],cfg=0)=>F.script_compare({cfgSameFault:cfg,fault:{output:{jobKey:K,jobId:9,processName:'AutofixDemo',error:NRE,faultedAt:'2026-11-23T12:55:48.243Z',...me}},readFaults:{output:{body:{value:others}}},readTasks:{output:{body:{value:titles.map(Title=>({Id:1,Title}))}}}});
+const o=(EndTime,Info=NRE,Id=5)=>({Id,Key:'k'+EndTime+Id,EndTime,Info});
+test('the six real faults: the first in each quarter goes on',()=>{const T=['12:03:19.707','12:44:56.987','12:49:39.210','12:50:59.143','12:54:14.660','12:55:48.243'].map(t=>`2026-11-23T${t}Z`);
+  const r=T.map((t,i)=>cmp({faultedAt:t,jobId:i+1,jobKey:'k'+t+(i+1)},T.slice(0,i+1).map((x,k)=>o(x,NRE,k+1))).quiet); assert.deepEqual(r,[false,false,false,true,true,true]);});
+test('an equal fault in the quarter before does not hide this one',()=>assert.equal(cmp({},[o('2026-11-23T12:44:59Z')]).quiet,false));
+test('two faults at the same moment: only the first job goes on',()=>{const t='2026-11-23T12:55:48.243Z'; assert.equal(cmp({jobId:9},[o(t,NRE,8)]).quiet,true); assert.equal(cmp({jobId:8},[o(t,NRE,9)]).quiet,false);});
+test('an open task hides it, a closed one does not, whatever the earlier faults',()=>{const n=cmp({}).title; assert.match(n,/^AutofixDemo, Object reference not set .* \(#[0-9a-z]{6}\)$/); assert.equal(cmp({},[],['Approve the fix: '+n]).quiet,true);
+  for(let d=1;d<6;d++) assert.equal(cmp({},[o(`2026-11-${23-d}T12:55:00Z`)]).quiet,false);});
+test('another activity, HTTP status or process is another fault; ids, dates, long numbers are not',()=>{const n=(e,p='P')=>cmp({error:e,processName:p}).number;
+  assert.notEqual(n(NRE),n(NRE.replace('Normalize Customer Note','Calculate VAT'))); assert.notEqual(n('HTTP 401'),n('HTTP 503')); assert.notEqual(n('x','A'),n('x','B'));
+  assert.equal(n('String 2026-12-10 was not valid, order 445566'),n('String 2026-11-30 was not valid, order 998877')); assert.equal(n('Job 3f1c2a9e-1111-4222-8333-444455556666 failed at 10:20:30'),n('Job 9a9a9a9a-1111-4222-8333-444455556666 failed at 08:00:01'));});
+test('personal data stays out of the title',()=>assert.match(cmp({error:'No customer jo.doe@example.com found'}).title,/No customer \[EMAIL\] found/));
+test('Jev is asked only when switched on, about other faults of this burst or with an open task',()=>{const x=o('2026-11-23T12:50:00Z','HTTP 503'); assert.equal(cmp({},[x],[],0).askSame,false);
+  const c=cmp({},[x,o('2026-11-23T12:51:00Z','HTTP 503',6),o('2026-11-20T12:50:00Z','HTTP 401')],[],0.8); assert.equal(c.askSame,true); assert.deepEqual(Object.keys(c.questions),['earlier_1']); assert.equal(c.state.earlier_1,'HTTP 503');
+  const num=cmp({error:'HTTP 401'}).number; assert.equal(cmp({},[o('2026-11-20T12:50:00Z','HTTP 401')],[`Approve the fix: AutofixDemo, HTTP 401 (#${num})`],0.8).askSame,true);});
+test('Jev: a clear yes is quiet, a maybe goes on with a hint, anything else is a new fault',()=>{const h=(answers,cfg=0.9,x={},c={})=>F.script_handled({cfgSameFault:cfg,cfgMaybeSame:0.5,compare:{output:{quiet:false,askSame:true,numbers:{earlier_1:'aaaaaa',earlier_2:'bbbbbb'},...c}},askSameFault:{output:{answers},...x}}); const n=(p,q)=>({earlier_1:{noul:p},...(q===undefined?{}:{earlier_2:{noul:q}})});
+  assert.equal(h(n(0.9)).quiet,true); assert.match(h(n(0.2,0.95)).reason,/#bbbbbb.*0\.95/); assert.equal(h(n(0.95)).hint,'');
+  let r=h(n(0.89)); assert.equal(r.quiet,false); assert.match(r.hint,/^Possibly the same problem as fault #aaaaaa \(0\.89\)/); assert.match(h(n(0.3,0.5)).hint,/#bbbbbb/);
+  assert.deepEqual(h(n(0.49)),{quiet:false,reason:'',hint:''}); assert.deepEqual(h(n(0.99),0.9,{error:{message:'x'}}),{quiet:false,reason:'',hint:''}); assert.deepEqual(h(n(0.99),0),{quiet:false,reason:'',hint:''});
+  assert.deepEqual(F.script_handled({cfgSameFault:0,cfgMaybeSame:0.5,compare:{output:{quiet:true,reason:'r',askSame:false}}}),{quiet:true,reason:'r',hint:''});});
+const jev=(o={})=>({is_real:{noul:0.9},ui_step:{noul:0.1},text_enough:{noul:0.8},fix_in_code:{noul:0.8},needs_investigation:{noul:0.1},cause:{choice:'code_defect',probabilities:{credentials:0,infrastructure:0,code_defect:0.8,other:0.2}},fix_complexity:{score:0.4,confidence:0.6,probabilities:{0:0.6,1:0.4,2:0,3:0}},...o});
+const CFG={cfgUiStep:0.5,cfgTextEnough:0.5,cfgCredScreen:0.6,cfgCredCause:0.7,cfgInfraScreen:0.6,cfgInfraCause:0.7,cfgCodeCause:0.7,cfgCodeFix:0.6,cfgCodeScreen:0.5,cfgSimpleMaxBig:0.3,cfgSimpleMaxInvestigate:0.5,cfgSimpleModel:'sonnet',cfgComplexModel:'opus',cfgSimpleTurns:15,cfgComplexTurns:40};
+const rt=(a,hint='',cfg={})=>F.script_route({...CFG,...cfg,fault:{output:{processName:'P',processKey:'P',jobKey:K,error:'E'}},buildJev:{output:{logTail:'l'}},askJev:{output:{answers:a}},handled:{output:{hint}}});
+test('the score of the fix size cannot hide a split answer',()=>{assert.equal(rt(jev()).model,'sonnet');
+  assert.equal(rt(jev({fix_complexity:{score:1.2,confidence:0,probabilities:{0:0.6,1:0,2:0,3:0.4}}})).model,'opus');});
+test('a fix starts only from 0.7, as the other lanes',()=>{const c=(p)=>jev({cause:{choice:'code_defect',probabilities:{credentials:0,infrastructure:0,code_defect:p,other:1-p}}}); assert.equal(rt(c(0.69)).lane,'unsure'); assert.equal(rt(c(0.7)).lane,'code'); assert.equal(rt(jev({fix_in_code:{noul:0.59}})).lane,'unsure'); assert.equal(rt(jev({fix_in_code:{noul:0.6}})).lane,'code');});
+test('the hint opens the evidence in the task and stays out of GitHub',()=>{const r=rt(jev(),'Possibly the same problem as fault #aaaaaa (0.73).'); assert.match(r.evidence.jev,/^Possibly the same problem as fault #aaaaaa \(0\.73\)\.\nis_real 0\.9/); assert.doesNotMatch(JSON.stringify(r.dispatchBody),/Possibly/); assert.match(rt(jev()).evidence.jev,/^is_real/);});
+test('result of the Action: newest name wins, anything else is none',()=>{const r=(...n)=>F.script_runResult({findRepo:{output:{repo:'a/b'}},readArtifacts:{output:{body:{artifacts:n.map((name,i)=>({name,created_at:`2026-12-13T10:0${i}:00Z`}))}}}});
+  assert.deepEqual(r('triage','result-issue-18'),{kind:'issue',number:18,url:'https://github.com/a/b/issues/18'}); assert.equal(r('result-comment-7','result-pr-25').kind,'pr'); assert.equal(r('triage','result-pr-x').kind,'none'); assert.equal(r().kind,'none');});
+test('reject: notes are cleaned, empty notes are said',()=>{const b=(n)=>JSON.parse(F.script_rejectNote({mergeApproval:{output:{mergenotes:n}}}).body).body; assert.equal(b(''),'Rejected without notes.'); assert.equal(b(undefined),'Rejected without notes.'); assert.equal(b('ask jo@example.com, job '+K),'Rejected:\n\nask [EMAIL], job '+K);});
+const base={cfgContact:'me@x',fault:{output:{processName:'P',jobKey:K,error:'E'}},compare:{output:{title:'P, E (#abc123)'}},findOwner:{output:{ownerEmail:'rev@x',app:'A',matches:1}},route:{output:{lane:'code',evidence:{logTail:'l'},verdicts:{}}},runEnded:true,pr:{}};
+const ex=(x)=>F.script_explain({...base,...x});
+test('explain: each ending names the right person, reason and link',()=>{
+  const url='https://github.com/a/b/issues/18'; let e=ex({runResult:{output:{kind:'issue',number:18,url}}}); assert.equal(e.to,'rev@x'); assert.equal(e.link,url); assert.equal(e.title,'Read the diagnosis: P, E (#abc123)');
+  assert.match(ex({runResult:{output:{kind:'merged',number:12,url}}}).title,/^Fixed, but the fault is back/);
+  e=ex({dispatch:{output:{body:{html_url:'https://run'}}},runResult:{output:{kind:'none'}}}); assert.equal(e.link,'https://run'); assert.match(e.what,/failed, was stopped/);
+  assert.match(ex({runEnded:false,runResult:{output:{kind:'none'}}}).what,/12 hours/);
+  e=ex({findRepo:{output:{repoMissing:true}}}); assert.equal(e.to,'me@x'); assert.match(e.title,/^Add the repository/);
+  e=ex({findOwner:{output:{ownerMissing:true,matches:0,team:'Platform',app:''}}}); assert.equal(e.to,'me@x'); assert.match(e.what,/0 owners/);
+  assert.match(ex({route:{output:{lane:'unsure',evidence:{},verdicts:{}}}}).title,/^Decide what to do/);
+  e=ex({pr:{number:25,url:'u'},merge:{error:true,output:{status:409,message:'Received failure from vendor system',detail:'HTTP Status: 409 - Head branch was modified'}},runResult:{output:{kind:'pr',number:25}}}); assert.match(e.title,/^Not merged/); assert.match(e.what,/409 · Head branch was modified/); assert.equal(e.to,'rev@x');
+  e=F.script_explain({cfgContact:'me@x',pr:{},readEvent:{output:{jobKey:K,processName:''}},fault:{error:{message:'Orchestrator did not return the job (502)'}}}); assert.equal(e.to,'me@x'); assert.match(e.title,/^FaultTriage stopped: unknown process/); assert.match(e.what,/502/);
+  e=ex({route:undefined,findOwner:undefined,askJev:{error:{status:500,message:'down'}}}); assert.match(e.what,/Asking Jev\nProblem: 500 · down/); assert.equal(e.to,'me@x');});
