@@ -35,11 +35,31 @@ test('Jev: a clear yes is quiet, a maybe goes on with a hint, anything else is a
   assert.deepEqual(F.script_handled({cfgSameFault:0,cfgMaybeSame:0.5,compare:{output:{quiet:true,reason:'r',askSame:false}}}),{quiet:true,reason:'r',hint:''});});
 const jev=(o={})=>({is_real:{noul:0.9},ui_step:{noul:0.1},text_enough:{noul:0.8},fix_in_code:{noul:0.8},needs_investigation:{noul:0.1},cause:{choice:'code_defect',probabilities:{credentials:0,infrastructure:0,code_defect:0.8,other:0.2}},fix_complexity:{score:0.4,confidence:0.6,probabilities:{0:0.6,1:0.4,2:0,3:0}},...o});
 const CFG={cfgUiStep:0.5,cfgTextEnough:0.5,cfgCredScreen:0.6,cfgCredCause:0.7,cfgInfraScreen:0.6,cfgInfraCause:0.7,cfgCodeCause:0.7,cfgCodeFix:0.6,cfgCodeScreen:0.5,cfgSimpleMaxBig:0.3,cfgSimpleMaxInvestigate:0.5,cfgSimpleModel:'sonnet',cfgComplexModel:'opus',cfgSimpleTurns:15,cfgComplexTurns:40};
-const rt=(a,hint='',cfg={})=>F.script_route({...CFG,...cfg,fault:{output:{processName:'P',processKey:'P',jobKey:K,error:'E'}},buildJev:{output:{logTail:'l'}},askJev:{output:{answers:a}},handled:{output:{hint}}});
+const rt=(a,hint='',cfg={})=>F.script_route({...CFG,findShot:{output:{found:false}},...cfg,fault:{output:{processName:'P',processKey:'P',jobKey:K,error:'E'}},buildJev:{output:{logTail:'l'}},askJev:{output:{answers:a}},handled:{output:{hint}}});
 test('the score of the fix size cannot hide a split answer',()=>{assert.equal(rt(jev()).model,'sonnet');
   assert.equal(rt(jev({fix_complexity:{score:1.2,confidence:0,probabilities:{0:0.6,1:0,2:0,3:0.4}}})).model,'opus');});
 test('a fix starts only from 0.7, as the other lanes',()=>{const c=(p)=>jev({cause:{choice:'code_defect',probabilities:{credentials:0,infrastructure:0,code_defect:p,other:1-p}}}); assert.equal(rt(c(0.69)).lane,'unsure'); assert.equal(rt(c(0.7)).lane,'code'); assert.equal(rt(jev({fix_in_code:{noul:0.59}})).lane,'unsure'); assert.equal(rt(jev({fix_in_code:{noul:0.6}})).lane,'code');});
 test('the hint opens the evidence in the task and stays out of GitHub',()=>{const r=rt(jev(),'Possibly the same problem as fault #aaaaaa (0.73).'); assert.match(r.evidence.jev,/^Possibly the same problem as fault #aaaaaa \(0\.73\)\.\nis_real 0\.9/); assert.doesNotMatch(JSON.stringify(r.dispatchBody),/Possibly/); assert.match(rt(jev()).evidence.jev,/^is_real/);});
+// The screenshot: its place comes from the robot's log
+const LINE='Failure screenshot uploaded to bucket CodingAgentTriage as '+K+'.png';
+const shot=(...messages)=>F.script_findShot({getLogs:{output:{body:{value:messages.map((Message)=>({Level:'Info',Message}))}}}});
+test('the bucket and the path of the screenshot come from the log, the newest line first',()=>{
+  const s=shot('InvoiceEntry execution ended',LINE,'Invoice entry failed: x'); assert.equal(s.found,true); assert.equal(s.bucket,'CodingAgentTriage'); assert.equal(s.path,K+'.png'); assert.equal(s.mimeType,'image/png');
+  assert.equal(decodeURIComponent(s.bucketFilter),"Name eq 'CodingAgentTriage'");
+  assert.equal(shot(LINE.replace(K,'retry-2'),LINE.replace(K,'retry-1')).path,'retry-2.png');});
+test('any bucket name, folder and picture type survives the address',()=>{const s=shot("Failure screenshot uploaded to bucket O'Neil & Co as 2026/a b&c#1.JPG"); assert.equal(s.bucket,"O'Neil & Co"); assert.equal(s.mimeType,'image/jpeg');
+  assert.equal(decodeURIComponent(s.bucketFilter),"Name eq 'O''Neil & Co'"); assert.equal(decodeURIComponent(s.pathQuery),'2026/a b&c#1.JPG'); assert.doesNotMatch(s.bucketFilter+s.pathQuery,/[&#\s]/);});
+test('no screenshot: another message, the words inside other text, another file type, no log',()=>{
+  for(const m of ['Invoice 12 confirmed by the portal','Note: '+LINE,LINE.replace('.png','.mp4'),LINE+' and more','']) assert.equal(shot(m).found,false,m); assert.equal(shot().found,false);});
+test('the log has up to 100 lines, Jev and the people read the newest 20',()=>{const value=Array.from({length:100},(_,i)=>({Level:'Info',Message:'line '+i})); value[60].Message=LINE;
+  const b=F.script_buildJev({fault:{output:{processName:'P',error:'E'}},configOf:{output:{results:[]}},getLogs:{output:{body:{value}}}}).logTail.split('\n'); assert.equal(b.length,20); assert.equal(b[0],'[Info] line 19'); assert.equal(b[19],'[Info] line 0');
+  assert.equal(F.script_findShot({getLogs:{output:{body:{value}}}}).found,true);});
+test('Gemini counts only for a failure on a screen with a screenshot that opens',()=>{
+  const screen=jev({ui_step:{noul:0.9},text_enough:{noul:0.2}}), found={findShot:{output:{found:true,bucket:'B',path:'x.png'}},shotLink:'https://shot',geminiAnswers:{screen_state:{probabilities:{app_normal:0.02,login_or_password_expired:0.95,error_page:0.02,other:0.01}}}};
+  let r=rt(screen,'',found); assert.equal(r.lane,'creds'); assert.equal(r.evidence.screenshot,'https://shot'); assert.ok(r.verdicts.gemini);
+  r=rt(jev(),'',found); assert.equal(r.lane,'code'); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'x.png in bucket B'); assert.match(r.evidence.screen,/^not asked/);
+  r=rt(screen); assert.equal(r.lane,'code'); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'none in the robot log'); assert.match(r.evidence.screen,/^no screenshot in the robot log/);
+  for(const step of ['findBucket','getShotLink']){r=rt(screen,'',{...found,[step]:{error:true}}); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'x.png in bucket B'); assert.match(r.evidence.screen,/^screenshot could not be opened/);}});
 // Choosing the row of FaultTriageConfig
 const row=(appName,o={})=>({appName,appDescription:'d',platformOwner:'plat@x',credentialsOwner:'cred@x',codeReviewer:'rev@x',repo:'a/b',baseBranch:'',...o});
 const own=(lane,pick,rows,p=0.9)=>F.script_findOwner({cfgAppPick:0.6,route:{output:{lane}},configOf:{output:{results:rows}},

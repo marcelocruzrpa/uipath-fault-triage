@@ -1481,7 +1481,6 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .var("cfgSimpleMaxInvestigate", types.number, 0.5)
   .var("cfgSimpleTurns", types.number, 15)
   .var("cfgComplexTurns", types.number, 40)
-  .var("cfgBucketId", types.string, "485596")
   .var("shotLink", types.string, "")
   .var("geminiAnswers", types.object, {})
   .var("pr", types.object, {})
@@ -1522,7 +1521,9 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .branch("notMapped", js`$vars.configOf.output.results.length === 0`, (t) => t
     .return({ outcome: js`"not_mapped"`, lane: js`""`, verdicts: js`({})`, model: js`""`, modelReason: js`""`, pullRequestUrl: js`""` }, { name: "endNotMapped", version: "1.0", label: "End: process not in FaultTriageConfig" }),
     (e) => e, { version: "1.4", label: "Process not mapped?" })
-  .step("getLogs", http({ url: "/odata/RobotLogs", headers: { "X-UIPATH-OrganizationUnitId": out("fault", "folderId") }, query: { $filter: js`\`JobKey eq \${$vars.fault.output.jobKey}\``, $orderby: "TimeStamp desc", $top: "20" }, managed: true, connection: "492aeb15-59a0-4e5c-bc65-e5dd247be6d5", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-uipath-orchestrator", returns: { value: "array" } }), { version: "2.7", label: "Read the job's log tail" })
+  .step("getLogs", http({ url: "/odata/RobotLogs", headers: { "X-UIPATH-OrganizationUnitId": out("fault", "folderId") }, query: { $filter: js`\`JobKey eq \${$vars.fault.output.jobKey}\``, $orderby: "TimeStamp desc", $top: "100" }, managed: true, connection: "492aeb15-59a0-4e5c-bc65-e5dd247be6d5", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-uipath-orchestrator", returns: { value: "array" } }), { version: "2.7", label: "Read the job's log tail" })
+  .stepToRef("error", "explain")
+  .step("findShot", script(script_findShot, { returns: { found: "boolean", bucket: "string", path: "string", mimeType: "string", bucketFilter: "string", pathQuery: "string" } }), { version: "1.1", label: "Find the screenshot in the log" })
   .stepToRef("error", "explain")
   .step("buildJev", script(script_buildJev, { returns: { logTail: "string", state: "string", questions: "object", apps: "array" } }), { version: "1.1", label: "Build the Jev request" })
   .stepToRef("error", "explain")
@@ -1531,12 +1532,14 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .branch("closeIt", js`$vars.askJev.output.answers.is_real.noul < $vars.cfgCloseBelow && Math.max($vars.askJev.output.answers.cause.probabilities.credentials, $vars.askJev.output.answers.cause.probabilities.infrastructure, $vars.askJev.output.answers.cause.probabilities.code_defect) < $vars.cfgCloseCause`, (t) => t
     .return({ outcome: js`"closed"`, lane: js`"closed"`, verdicts: js`({ jev: $vars.askJev.output.answers, gemini: "not asked: Jev reads no real issue" })`, model: js`""`, modelReason: js`""`, pullRequestUrl: js`""` }, { name: "endClosed", version: "1.0", label: "End: no real issue, closed" }),
     (e) => e, { version: "1.4", label: "Jev reads no real issue?" })
-  .branch("needScreen", js`$vars.askJev.output.answers.ui_step.noul >= $vars.cfgUiStep && $vars.askJev.output.answers.text_enough.noul < $vars.cfgTextEnough`, (t) => t
-    .step("getShotLink", http({ url: js`\`/odata/Buckets(\${$vars.cfgBucketId})/UiPath.Server.Configuration.OData.GetReadUri\``, headers: { "X-UIPATH-OrganizationUnitId": out("fault", "folderId") }, query: { path: js`\`\${$vars.fault.output.jobKey}.png\``, expiryInMinutes: "1440" }, managed: true, connection: "492aeb15-59a0-4e5c-bc65-e5dd247be6d5", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-uipath-orchestrator", returns: { Uri: "string" } }), { version: "2.7", label: "Get the screenshot link", updates: { shotLink: out("getShotLink", "body.Uri") } })
+  .branch("needScreen", js`$vars.findShot.output.found === true && $vars.askJev.output.answers.ui_step.noul >= $vars.cfgUiStep && $vars.askJev.output.answers.text_enough.noul < $vars.cfgTextEnough`, (t) => t
+    .step("findBucket", http({ url: "/odata/Buckets", headers: { "X-UIPATH-OrganizationUnitId": out("fault", "folderId") }, query: { $filter: out("findShot", "bucketFilter"), $top: "1", $select: "Id,Name" }, retryCount: 2, returns: { value: "array" }, managed: true, connection: "492aeb15-59a0-4e5c-bc65-e5dd247be6d5", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-uipath-orchestrator" }), { version: "2.7", label: "Find the bucket in the job's folder" })
+    .stepToRef("error", "route")
+    .step("getShotLink", http({ url: js`\`/odata/Buckets(\${($vars.findBucket.output.body.value[0] || { Id: 0 }).Id})/UiPath.Server.Configuration.OData.GetReadUri\``, headers: { "X-UIPATH-OrganizationUnitId": out("fault", "folderId") }, query: { path: out("findShot", "pathQuery"), expiryInMinutes: "1440" }, managed: true, connection: "492aeb15-59a0-4e5c-bc65-e5dd247be6d5", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", targetConnector: "uipath-uipath-orchestrator", returns: { Uri: "string" } }), { version: "2.7", label: "Get the screenshot link", updates: { shotLink: out("getShotLink", "body.Uri") } })
     .stepToRef("error", "route")
     .step("buildGemini", script(script_buildGemini, { returns: { requestBody: "string" } }), { version: "1.1", label: "Build the Gemini request" })
     .step("askGemini", http({ url: "/v1beta/decisions", method: "POST", headers: { "Content-Type": "application/json" }, body: js`($vars.buildGemini.output.requestBody)`, managed: true, connection: "19aa98b4-01ea-41c3-bbe0-c2ccec27a0f8", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", returns: { answers: "object" } }), { version: "2.7", label: "Ask Gemini Screen Analysis", updates: { geminiAnswers: out("askGemini", "body.answers") } })
-    .stepToRef("error", "explain"), (e) => e, { version: "1.4", label: "Screenshot analysis needed?" })
+    .stepToRef("error", "explain"), (e) => e, { version: "1.4", label: "Screen failure with a screenshot?" })
   .step("route", script(script_route, { returns: { lane: "string", model: "string", maxTurns: "number", modelReason: "string", verdicts: "object", evidence: "object", dispatchBody: "object" } }), { version: "1.1", label: "Pick the fix lane and Claude model" })
   .stepToRef("error", "explain")
   .step("findOwner", script(script_findOwner, { returns: { app: "string", appProbability: "number", ownerColumn: "string", ownerEmail: "string", matches: "number", ownerMissing: "boolean", repo: "string", baseBranch: "string", repoMissing: "boolean" } }), { version: "1.1", label: "Find the owner and the repository" })
@@ -1644,8 +1647,8 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
 
 function script_buildJev($vars: FlowVars) {
   const ev = $vars.fault.output;
-  // The call asked for the newest 20 lines; Jev and the people read them oldest to newest.
-  const rows        = $vars.getLogs.output.body.value;
+  // The newest 20 lines; Jev and the people read them oldest to newest.
+  const rows        = $vars.getLogs.output.body.value.slice(0, 20);
   const logTail = rows.slice().reverse().map((r     ) => "[" + r.Level + "] " + r.Message).join("\n");
   const state = "Process: " + ev.processName + "\n"
     + "Error: " + ev.error + "\n"
@@ -1717,12 +1720,31 @@ function script_buildJev($vars: FlowVars) {
   };
 }
 
+function script_findShot($vars: FlowVars) {
+  // A robot that works on a screen takes a screenshot when it fails, puts it in a storage bucket and
+  // logs where: "Failure screenshot uploaded to bucket <bucket> as <path>". The newest line counts.
+  // No such line means no screenshot, and then Gemini is not asked.
+  const line = /^Failure screenshot uploaded to bucket (.+?) as (.+\.(png|jpe?g))\s*$/i;
+  const hits = $vars.getLogs.output.body.value.map((r: any) => line.exec(String(r.Message))).filter((m: any) => m !== null);
+  const bucket = hits.length > 0 ? hits[0][1].trim() : "";
+  const path = hits.length > 0 ? hits[0][2].trim() : "";
+  return {
+    found: hits.length > 0,
+    bucket: bucket,
+    path: path,
+    mimeType: /\.png$/i.test(path) ? "image/png" : "image/jpeg",
+    // Encoded, because the Orchestrator connection passes query values on as they are.
+    bucketFilter: encodeURIComponent("Name eq '" + bucket.replace(/'/g, "''") + "'"),
+    pathQuery: encodeURIComponent(path),
+  };
+}
+
 function script_buildGemini($vars: FlowVars) {
   const body = {
     model: $vars.cfgGeminiModel,
     input: [
       { type: "text", text: "Screenshot of the browser at the moment an unattended robot failed:\n" },
-      { type: "image", uri: $vars.shotLink, mime_type: "image/png" },
+      { type: "image", uri: $vars.shotLink, mime_type: $vars.findShot.output.mimeType },
     ],
     questions: {
       screen_state: {
@@ -1743,10 +1765,11 @@ function script_buildGemini($vars: FlowVars) {
 function script_route($vars: FlowVars) {
   const ev = $vars.fault.output;
   const a      = $vars.askJev.output.answers;
-  // Asked when the screen gate (needScreen) let Gemini run and there was a screenshot. A missing
-  // screenshot is not an error: the lane then follows from the text alone.
-  const needed = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;
-  const asked = needed && !$vars.getShotLink?.error;
+  // Asked when the screen gate (needScreen) let Gemini run and the screenshot could be opened. A
+  // missing screenshot is not an error: the lane then follows from the text alone.
+  const shot = $vars.findShot.output;
+  const onScreen = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;
+  const asked = onScreen && shot.found && !$vars.findBucket?.error && !$vars.getShotLink?.error;
   const gem      = $vars.geminiAnswers;
   const r2 = (x        ) => Math.round(x * 100) / 100;
 
@@ -1798,7 +1821,7 @@ function script_route($vars: FlowVars) {
     + "; fix_in_code " + r2(j.fixInCode) + "; fix_complexity " + r2(j.complexity) + "; needs_investigation " + r2(j.investigate);
   const screenText = asked
     ? "login_or_password_expired " + r2(g.login_or_password_expired) + ", error_page " + r2(g.error_page) + ", app_normal " + r2(g.app_normal)
-    : (needed ? "no screenshot found: ui_step " : "not asked: ui_step ") + r2(j.uiStep) + ", text_enough " + r2(j.textEnough);
+    : (!onScreen ? "not asked: ui_step " : shot.found ? "screenshot could not be opened: ui_step " : "no screenshot in the robot log: ui_step ") + r2(j.uiStep) + ", text_enough " + r2(j.textEnough);
 
   const logTail         = $vars.buildJev.output.logTail;
   return {
@@ -1816,7 +1839,7 @@ function script_route($vars: FlowVars) {
       jev: ($vars.handled.output.hint ? $vars.handled.output.hint + "\n" : "") + jevText,
       screen: screenText,
       reasons: "Lane " + lane + ": " + why + (modelReason ? ". Model " + modelReason : ""),
-      screenshot: asked ? $vars.shotLink : needed ? "not found" : "not taken",
+      screenshot: asked ? $vars.shotLink : shot.found ? shot.path + " in bucket " + shot.bucket : "none in the robot log",
     },
     // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.
     dispatchBody: {
@@ -2102,6 +2125,7 @@ function script_explain($vars: FlowVars) {
     ["Comparing the fault with earlier ones", $vars.compare?.error, null],
     ["Reading the setup of the process from Data Fabric (FaultTriageConfig)", $vars.configOf?.error, null],
     ["Reading the robot log from Orchestrator", $vars.getLogs?.error, $vars.getLogs?.output],
+    ["Looking for the screenshot in the robot log", $vars.findShot?.error, null],
     ["Preparing the question for Jev", $vars.buildJev?.error, null],
     ["Asking Jev", $vars.askJev?.error, null],
     ["Asking Gemini about the screenshot", $vars.askGemini?.error, $vars.askGemini?.output],

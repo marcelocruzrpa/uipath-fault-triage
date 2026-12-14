@@ -11,7 +11,7 @@ flowchart TD
     K -->|no| J[Jev reads the error and the logs]
     J -->|no real issue| E
     J -->|the text is enough| L{What is the cause?}
-    J -->|failed on a screen, text not enough| G[Gemini Decision 1 looks at the screenshot]
+    J -->|failed on a screen, with a screenshot, text not enough| G[Gemini Decision 1 looks at the screenshot]
     G --> L
     L -->|a system is down| P[Task for the platform team]
     L -->|sign-in problem| C[Task for the credential owner]
@@ -25,7 +25,7 @@ flowchart TD
 ```
 
 - **Jev** (TypeSafe) reads the text and answers with probabilities. Fixed rules in the flow turn those into a path.
-- **Gemini Decision 1** (`gemini-decision-1`) looks at the screenshot, but only when the job failed on a screen and the text is not enough. It says which screen the robot was on: the normal one, a sign-in page, an error page or something else. It also answers with probabilities.
+- **Gemini Decision 1** (`gemini-decision-1`) looks at the screenshot, but only for UI automations: the job failed on a screen, the robot logged a screenshot and the text is not enough. It says which screen the robot was on: the normal one, a sign-in page, an error page or something else. It also answers with probabilities.
 - **Claude** writes the fix, in the [uipath-autofix](https://github.com/marcelocruzrpa/uipath-autofix) Action. The flow picks the model: Sonnet for a small fix, Opus for the rest.
 - **A person** approves every merge, in Action Center.
 
@@ -66,9 +66,19 @@ Version **1.0.7** is on `main` and deployed. No Orchestrator webhook points to i
 - An empty owner or repository doesn't stop a fault in silence: the contact gets a task that says what to add.
 - `data-fabric/` has the table's definition and the example rows. The e-mail addresses in them are placeholders.
 
+**A screenshot from UI automations.** When the robot fails on a screen, it uploads a screenshot to a storage bucket in the folder of the job and then logs where it is:
+
+```text
+Failure screenshot uploaded to bucket <bucket> as <path>.png
+```
+
+- The flow takes the bucket and the path from this line, so every process can use its own. A path can have folders, and `.jpg` works too.
+- The message has to start with these words and be one of the last 100 lines of the log. With several screenshots, the newest counts.
+- Without this line Gemini Decision 1 is not asked, and the text decides alone.
+
 **A project repo** that calls the fix Action. [How to set one up](https://github.com/marcelocruzrpa/uipath-autofix/blob/main/docs/SETUP.md).
 
-The connections, the folder and the screenshot bucket (`cfgBucketId`) in the flow belong to one UiPath tenant. Change them to use it in another.
+The connections and their folder in the flow belong to one UiPath tenant. Change them to use it in another.
 
 ## Change it
 

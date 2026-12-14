@@ -1067,16 +1067,6 @@
           },
           "var": "cfgComplexTurns"
         },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
-        },
         "shotLink": {
           "type": "string",
           "description": "",
@@ -2882,16 +2872,6 @@
           },
           "var": "cfgComplexTurns"
         },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
-        },
         "shotLink": {
           "type": "string",
           "description": "",
@@ -3343,16 +3323,6 @@
           },
           "var": "cfgComplexTurns"
         },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
-        },
         "shotLink": {
           "type": "string",
           "description": "",
@@ -3495,7 +3465,7 @@
             "query": {
               "$filter": "=js:`JobKey eq ${$vars.fault.output.jobKey}`",
               "$orderby": "TimeStamp desc",
-              "$top": "20"
+              "$top": "100"
             }
           },
           "configuration": "=jsonString:{\"essentialConfiguration\":{\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"},\"objectName\":\"http-request\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":\"POST\",\"path\":\"/http-request\",\"unifiedTypesCompatible\":true,\"savedJitInputFieldId\":\"in_http-request\"}}",
@@ -3600,6 +3570,90 @@
       "uniqueId": "dd557242-db08-47fe-9ee4-aade48e16738"
     },
     {
+      "id": "findShot",
+      "type": "core.action.script",
+      "typeVersion": "1.1",
+      "display": {
+        "label": "Find the screenshot in the log",
+        "icon": "code"
+      },
+      "model": {
+        "type": "bpmn:ScriptTask"
+      },
+      "outputs": {
+        "output": {
+          "type": "object",
+          "description": "The return value of the script",
+          "source": "=result.response",
+          "var": "output",
+          "properties": {
+            "found": {
+              "type": "boolean"
+            },
+            "bucket": {
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            },
+            "mimeType": {
+              "type": "string"
+            },
+            "bucketFilter": {
+              "type": "string"
+            },
+            "pathQuery": {
+              "type": "string"
+            }
+          }
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "inputs": {
+        "script": "\n  // A robot that works on a screen takes a screenshot when it fails, puts it in a storage bucket and\n  // logs where: \"Failure screenshot uploaded to bucket <bucket> as <path>\". The newest line counts.\n  // No such line means no screenshot, and then Gemini is not asked.\n  const line = /^Failure screenshot uploaded to bucket (.+?) as (.+\\.(png|jpe?g))\\s*$/i;\n  const hits = $vars.getLogs.output.body.value.map((r     ) => line.exec(String(r.Message))).filter((m     ) => m !== null);\n  const bucket = hits.length > 0 ? hits[0][1].trim() : \"\";\n  const path = hits.length > 0 ? hits[0][2].trim() : \"\";\n  return {\n    found: hits.length > 0,\n    bucket: bucket,\n    path: path,\n    mimeType: /\\.png$/i.test(path) ? \"image/png\" : \"image/jpeg\",\n    // Encoded, because the Orchestrator connection passes query values on as they are.\n    bucketFilter: encodeURIComponent(\"Name eq '\" + bucket.replace(/'/g, \"''\") + \"'\"),\n    pathQuery: encodeURIComponent(path),\n  };\n",
+        "errorHandlingEnabled": true
+      }
+    },
+    {
       "id": "buildJev",
       "type": "core.action.script",
       "typeVersion": "1.1",
@@ -3608,7 +3662,7 @@
         "icon": "code"
       },
       "inputs": {
-        "script": "\n  const ev = $vars.fault.output;\n  // The call asked for the newest 20 lines; Jev and the people read them oldest to newest.\n  const rows        = $vars.getLogs.output.body.value;\n  const logTail = rows.slice().reverse().map((r     ) => \"[\" + r.Level + \"] \" + r.Message).join(\"\\n\");\n  const state = \"Process: \" + ev.processName + \"\\n\"\n    + \"Error: \" + ev.error + \"\\n\"\n    + \"Robot log tail, oldest to newest:\\n\" + logTail;\n  // One option per application mapped to this process in FaultTriageConfig.\n  const owners = $vars.configOf.output.results;\n  const apps = owners\n    .filter((r, i) => owners.findIndex((x) => x.appName === r.appName) === i)\n    .map((r, i) => ({ key: \"app_\" + (i + 1), name: r.appName, text: r.appName + \": \" + r.appDescription }));\n  const appQuestion = apps.length === 0 ? {} : {\n    app: {\n      type: \"choice\",\n      instructions: \"Which application did the robot fail on?\",\n      criteria: {\n        ...Object.fromEntries(apps.map((x) => [x.key, x.text])),\n        none_of_these: \"None of the listed applications.\",\n      },\n    },\n  };\n  const questions = {\n    is_real: {\n      type: \"noul\",\n      instructions: \"Does this failure need someone to act? Answer no for an outcome the process reported on purpose, such as an invoice refused as already submitted.\",\n      criteria: { true: \"Someone has to act: the run failed for a reason nobody intended.\", false: \"The process reported this outcome on purpose; nobody has to act.\" },\n    },\n    cause: {\n      type: \"choice\",\n      instructions: \"Which cause explains this failure?\",\n      criteria: {\n        infrastructure: \"The target system or the network is down or erroring.\",\n        credentials: \"The robot's sign-in failed or its password expired.\",\n        code_defect: \"The automation's logic is wrong for valid input.\",\n        other: \"Something else.\",\n      },\n    },\n    ui_step: {\n      type: \"noul\",\n      instructions: \"Did the robot fail on a screen step: finding, clicking, typing into or reading something on screen?\",\n    },\n    text_enough: {\n      type: \"noul\",\n      instructions: \"Do the error and the log alone show what went wrong, without seeing the screen? Answer no when the screen could show something the text doesn't, such as a changed page, a sign-in or expired-password page, or an error page.\",\n    },\n    fix_in_code: {\n      type: \"noul\",\n      instructions: \"Can a change to the automation's code alone fix this failure, with no change to the target system, its data or the robot's credentials?\",\n    },\n    fix_complexity: {\n      type: \"score\",\n      instructions: \"How big is the code change that would fix this failure?\",\n      criteria: [\n        \"One-line change at the failing line.\",\n        \"Small change in one workflow.\",\n        \"New logic or changes across workflows.\",\n        \"Redesign, or not scopable from the evidence.\",\n      ],\n    },\n    needs_investigation: {\n      type: \"noul\",\n      instructions: \"Is the root cause not visible in the error or the log, so the fixer must explore the code, the data or the target app first?\",\n    },\n    ...appQuestion,\n  };\n  return {\n    logTail: logTail,\n    state: state,\n    questions: questions,\n    apps: apps,\n  };\n",
+        "script": "\n  const ev = $vars.fault.output;\n  // The newest 20 lines; Jev and the people read them oldest to newest.\n  const rows        = $vars.getLogs.output.body.value.slice(0, 20);\n  const logTail = rows.slice().reverse().map((r     ) => \"[\" + r.Level + \"] \" + r.Message).join(\"\\n\");\n  const state = \"Process: \" + ev.processName + \"\\n\"\n    + \"Error: \" + ev.error + \"\\n\"\n    + \"Robot log tail, oldest to newest:\\n\" + logTail;\n  // One option per application mapped to this process in FaultTriageConfig.\n  const owners = $vars.configOf.output.results;\n  const apps = owners\n    .filter((r, i) => owners.findIndex((x) => x.appName === r.appName) === i)\n    .map((r, i) => ({ key: \"app_\" + (i + 1), name: r.appName, text: r.appName + \": \" + r.appDescription }));\n  const appQuestion = apps.length === 0 ? {} : {\n    app: {\n      type: \"choice\",\n      instructions: \"Which application did the robot fail on?\",\n      criteria: {\n        ...Object.fromEntries(apps.map((x) => [x.key, x.text])),\n        none_of_these: \"None of the listed applications.\",\n      },\n    },\n  };\n  const questions = {\n    is_real: {\n      type: \"noul\",\n      instructions: \"Does this failure need someone to act? Answer no for an outcome the process reported on purpose, such as an invoice refused as already submitted.\",\n      criteria: { true: \"Someone has to act: the run failed for a reason nobody intended.\", false: \"The process reported this outcome on purpose; nobody has to act.\" },\n    },\n    cause: {\n      type: \"choice\",\n      instructions: \"Which cause explains this failure?\",\n      criteria: {\n        infrastructure: \"The target system or the network is down or erroring.\",\n        credentials: \"The robot's sign-in failed or its password expired.\",\n        code_defect: \"The automation's logic is wrong for valid input.\",\n        other: \"Something else.\",\n      },\n    },\n    ui_step: {\n      type: \"noul\",\n      instructions: \"Did the robot fail on a screen step: finding, clicking, typing into or reading something on screen?\",\n    },\n    text_enough: {\n      type: \"noul\",\n      instructions: \"Do the error and the log alone show what went wrong, without seeing the screen? Answer no when the screen could show something the text doesn't, such as a changed page, a sign-in or expired-password page, or an error page.\",\n    },\n    fix_in_code: {\n      type: \"noul\",\n      instructions: \"Can a change to the automation's code alone fix this failure, with no change to the target system, its data or the robot's credentials?\",\n    },\n    fix_complexity: {\n      type: \"score\",\n      instructions: \"How big is the code change that would fix this failure?\",\n      criteria: [\n        \"One-line change at the failing line.\",\n        \"Small change in one workflow.\",\n        \"New logic or changes across workflows.\",\n        \"Redesign, or not scopable from the evidence.\",\n      ],\n    },\n    needs_investigation: {\n      type: \"noul\",\n      instructions: \"Is the root cause not visible in the error or the log, so the fixer must explore the code, the data or the target app first?\",\n    },\n    ...appQuestion,\n  };\n  return {\n    logTail: logTail,\n    state: state,\n    questions: questions,\n    apps: apps,\n  };\n",
         "errorHandlingEnabled": true
       },
       "outputs": {
@@ -4055,16 +4109,6 @@
           },
           "var": "cfgComplexTurns"
         },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
-        },
         "shotLink": {
           "type": "string",
           "description": "",
@@ -4172,15 +4216,554 @@
       "type": "core.logic.decision",
       "typeVersion": "1.4",
       "display": {
-        "label": "Screenshot analysis needed?",
+        "label": "Screen failure with a screenshot?",
         "icon": "trending-up-down"
       },
       "inputs": {
         "trueLabel": "True",
         "falseLabel": "False",
-        "expression": "$vars.askJev.output.answers.ui_step.noul >= $vars.cfgUiStep && $vars.askJev.output.answers.text_enough.noul < $vars.cfgTextEnough"
+        "expression": "$vars.findShot.output.found === true && $vars.askJev.output.answers.ui_step.noul >= $vars.cfgUiStep && $vars.askJev.output.answers.text_enough.noul < $vars.cfgTextEnough"
       },
       "uniqueId": "54659b42-7f6c-4df8-83c0-3e2907023c9a"
+    },
+    {
+      "id": "findBucket",
+      "type": "core.action.http.v2",
+      "typeVersion": "2.7",
+      "display": {
+        "label": "Find the bucket in the job's folder",
+        "icon": "https://staging.uipath.com/elements_/scaleunit_/4a9b6040-645f-4006-a000-829794b794d4/v3/element/elements/uipath-uipath-http/image"
+      },
+      "model": {
+        "type": "bpmn:ServiceTask",
+        "serviceType": "Intsvc.UnifiedHttpRequest",
+        "context": [
+          {
+            "name": "connectorKey",
+            "type": "string",
+            "value": "uipath-uipath-http"
+          },
+          {
+            "name": "objectName",
+            "type": "string",
+            "value": "http-request"
+          },
+          {
+            "name": "connection",
+            "type": "string",
+            "value": "<bindings.uipath-uipath-http connection>"
+          },
+          {
+            "name": "folderKey",
+            "type": "string",
+            "value": "<bindings.FolderKey>"
+          },
+          {
+            "name": "activityConfigurationVersion",
+            "type": "string",
+            "value": "v1"
+          },
+          {
+            "name": "metadata",
+            "body": {
+              "telemetryData": {
+                "connectorKey": "uipath-uipath-http",
+                "connectorName": "HTTP Request"
+              },
+              "inputMetadata": {},
+              "errorState": {
+                "hasError": true
+              }
+            },
+            "type": "json"
+          }
+        ],
+        "expansion": {
+          "processLevelVariables": [
+            {
+              "id": "findBucket.output",
+              "name": "output",
+              "type": "jsonSchema",
+              "elementId": "findBucket",
+              "custom": true
+            },
+            {
+              "condition": "hasEdgeFromHandle('error')",
+              "id": "findBucket.error",
+              "name": "error",
+              "type": "jsonSchema",
+              "elementId": "findBucket",
+              "custom": true
+            }
+          ],
+          "nodes": [
+            {
+              "id": "findBucket",
+              "type": "bpmn:SubProcess",
+              "replaceOriginal": true,
+              "data": {
+                "label": "{node.data.label}",
+                "isExpanded": true,
+                "model": {
+                  "serviceType": "BPMN.Variables",
+                  "subprocessVariables": {
+                    "inputOutputs": [
+                      {
+                        "id": "response",
+                        "name": "response",
+                        "type": "jsonSchema",
+                        "variableType": "inputOutput"
+                      },
+                      {
+                        "id": "error",
+                        "name": "error",
+                        "type": "jsonSchema",
+                        "variableType": "inputOutput"
+                      }
+                    ]
+                  },
+                  "outputs": [
+                    {
+                      "name": "output",
+                      "type": "jsonSchema",
+                      "source": "=vars.response",
+                      "var": "findBucket.output",
+                      "custom": true
+                    },
+                    {
+                      "name": "error",
+                      "type": "jsonSchema",
+                      "source": "=vars.error",
+                      "var": "findBucket.error",
+                      "custom": true
+                    }
+                  ]
+                }
+              },
+              "nodes": [
+                {
+                  "id": "_Implicit_StartEvent_findBucket",
+                  "type": "bpmn:StartEvent",
+                  "parentId": "findBucket",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "HTTP Request Start"
+                  }
+                },
+                {
+                  "id": "_Implicit_HttpTask_findBucket",
+                  "type": "bpmn:SendTask",
+                  "parentId": "findBucket",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "propagate": {
+                    "detail": true,
+                    "retry": true
+                  },
+                  "data": {
+                    "label": "{node.data.label}",
+                    "model": {
+                      "serviceType": "Intsvc.UnifiedHttpRequest",
+                      "context": [
+                        {
+                          "name": "connectorKey",
+                          "type": "string",
+                          "value": "uipath-uipath-http"
+                        },
+                        {
+                          "name": "objectName",
+                          "type": "string",
+                          "value": "http-request"
+                        },
+                        {
+                          "name": "connection",
+                          "type": "string",
+                          "value": "<bindings.uipath-uipath-http connection>"
+                        },
+                        {
+                          "name": "folderKey",
+                          "type": "string",
+                          "value": "<bindings.FolderKey>"
+                        },
+                        {
+                          "name": "activityConfigurationVersion",
+                          "type": "string",
+                          "value": "v1"
+                        },
+                        {
+                          "name": "metadata",
+                          "body": {
+                            "telemetryData": {
+                              "connectorKey": "uipath-uipath-http",
+                              "connectorName": "HTTP Request"
+                            },
+                            "inputMetadata": {},
+                            "errorState": {
+                              "hasError": true
+                            }
+                          },
+                          "type": "json"
+                        }
+                      ],
+                      "outputs": [
+                        {
+                          "name": "response",
+                          "type": "json",
+                          "source": "=response",
+                          "var": "response",
+                          "internal": true
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "id": "_Implicit_Gateway_findBucket",
+                  "type": "bpmn:ExclusiveGateway",
+                  "parentId": "findBucket",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "condition": "node.data.inputs.branches.length > 0",
+                  "data": {
+                    "label": "Response branch",
+                    "defaultFlowId": "_Implicit_Edge__Implicit_Gateway_findBucket__Implicit_EndEvent_Default_findBucket"
+                  }
+                },
+                {
+                  "forEach": "node.data.inputs.branches",
+                  "id": "_Implicit_EndEvent_{branchName}_findBucket",
+                  "type": "bpmn:EndEvent",
+                  "parentId": "findBucket",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "{branch.name}"
+                  }
+                },
+                {
+                  "id": "_Implicit_EndEvent_Default_findBucket",
+                  "type": "bpmn:EndEvent",
+                  "parentId": "findBucket",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "{defaultBranchLabel}"
+                  }
+                },
+                {
+                  "condition": "hasEdgeFromHandle('error')",
+                  "id": "_Implicit_EndEvent_Failure_findBucket",
+                  "type": "bpmn:EndEvent",
+                  "parentId": "findBucket",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "Failure",
+                    "model": {
+                      "serviceType": "BPMN.Variables",
+                      "outputs": [
+                        {
+                          "name": "error",
+                          "type": "boolean",
+                          "source": "=true",
+                          "var": "error",
+                          "internal": true
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "condition": "hasEdgeFromHandle('error')",
+                  "id": "_Implicit_BoundaryError_findBucket",
+                  "type": "bpmn:BoundaryEvent",
+                  "parentId": "findBucket",
+                  "position": {
+                    "x": 0,
+                    "y": 0
+                  },
+                  "data": {
+                    "label": "Error",
+                    "cancelActivity": false,
+                    "attachedToId": "_Implicit_HttpTask_findBucket",
+                    "eventDefinition": {
+                      "type": "bpmn:ErrorEventDefinition",
+                      "id": "_Implicit_BoundaryError_findBucket_Error"
+                    },
+                    "model": {
+                      "outputs": [
+                        {
+                          "name": "Error",
+                          "type": "jsonSchema",
+                          "source": "=Error",
+                          "var": "response",
+                          "internal": true
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "edges": [
+                {
+                  "id": "_Implicit_Edge__Implicit_StartEvent_findBucket__Implicit_HttpTask_findBucket",
+                  "source": "_Implicit_StartEvent_findBucket",
+                  "target": "_Implicit_HttpTask_findBucket",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {}
+                },
+                {
+                  "condition": "node.data.inputs.branches.length === 0",
+                  "id": "_Implicit_Edge__Implicit_HttpTask_findBucket__Implicit_EndEvent_Default_findBucket",
+                  "source": "_Implicit_HttpTask_findBucket",
+                  "target": "_Implicit_EndEvent_Default_findBucket",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {}
+                },
+                {
+                  "condition": "node.data.inputs.branches.length > 0",
+                  "id": "_Implicit_Edge__Implicit_HttpTask_findBucket__Implicit_Gateway_findBucket",
+                  "source": "_Implicit_HttpTask_findBucket",
+                  "target": "_Implicit_Gateway_findBucket",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {}
+                },
+                {
+                  "forEach": "node.data.inputs.branches",
+                  "condition": "node.data.inputs.branches.length > 0",
+                  "id": "_Implicit_Edge__Implicit_Gateway_findBucket__Implicit_EndEvent_{branchName}_findBucket",
+                  "source": "_Implicit_Gateway_findBucket",
+                  "target": "_Implicit_EndEvent_{branchName}_findBucket",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {
+                    "conditionExpression": "{branch.conditionExpression}",
+                    "label": "{branch.name}"
+                  }
+                },
+                {
+                  "condition": "node.data.inputs.branches.length > 0",
+                  "id": "_Implicit_Edge__Implicit_Gateway_findBucket__Implicit_EndEvent_Default_findBucket",
+                  "source": "_Implicit_Gateway_findBucket",
+                  "target": "_Implicit_EndEvent_Default_findBucket",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {
+                    "label": "{defaultBranchLabel}"
+                  }
+                },
+                {
+                  "condition": "hasEdgeFromHandle('error')",
+                  "id": "_Implicit_Edge__Implicit_BoundaryError_findBucket__Implicit_EndEvent_Failure_findBucket",
+                  "source": "_Implicit_BoundaryError_findBucket",
+                  "target": "_Implicit_EndEvent_Failure_findBucket",
+                  "type": "bpmn:SequenceFlow",
+                  "data": {}
+                }
+              ]
+            },
+            {
+              "id": "_Implicit_PostSubprocessGateway_findBucket",
+              "type": "bpmn:ExclusiveGateway",
+              "condition": "(node.data.inputs.branches.length > 0 || hasEdgeFromHandle('error')) && originalEdges.length > 0",
+              "parentId": null,
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "data": {
+                "label": "Post-Subprocess Branch"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "condition": "(node.data.inputs.branches.length > 0 || hasEdgeFromHandle('error')) && originalEdges.length > 0",
+              "id": "_Implicit_Edge_findBucket__Implicit_PostSubprocessGateway_findBucket",
+              "source": "findBucket",
+              "target": "_Implicit_PostSubprocessGateway_findBucket",
+              "type": "bpmn:SequenceFlow",
+              "data": {}
+            },
+            {
+              "forEach": "node.data.inputs.branches",
+              "condition": "node.data.inputs.branches.length > 0",
+              "matchOriginalEdgeByHandle": "branch-{branch.id}",
+              "preserveEdgeId": true,
+              "source": "_Implicit_PostSubprocessGateway_findBucket",
+              "type": "bpmn:SequenceFlow",
+              "data": {
+                "conditionExpression": "{branch.conditionExpression}",
+                "label": "{branch.name}"
+              }
+            },
+            {
+              "condition": "node.data.inputs.branches.length > 0 || hasEdgeFromHandle('error')",
+              "matchOriginalEdgeByHandle": "default",
+              "preserveEdgeId": true,
+              "source": "_Implicit_PostSubprocessGateway_findBucket",
+              "type": "bpmn:SequenceFlow",
+              "data": {
+                "label": "{defaultBranchLabel}"
+              }
+            },
+            {
+              "condition": "hasEdgeFromHandle('error')",
+              "matchOriginalEdgeByHandle": "error",
+              "preserveEdgeId": true,
+              "source": "_Implicit_PostSubprocessGateway_findBucket",
+              "type": "bpmn:SequenceFlow",
+              "data": {
+                "conditionExpression": "=js:vars.findBucket.error || vars.findBucket.output?.statusCode >= 400",
+                "label": "Error"
+              }
+            },
+            {
+              "condition": "node.data.inputs.branches.length === 0 && !hasEdgeFromHandle('error')",
+              "matchOriginalEdgeByHandle": "default",
+              "preserveEdgeId": true,
+              "source": "findBucket",
+              "type": "bpmn:SequenceFlow"
+            }
+          ]
+        }
+      },
+      "outputs": {
+        "output": {
+          "type": "object",
+          "description": "HTTP response object",
+          "source": "=response",
+          "var": "output",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "integer",
+                "description": "HTTP status code"
+              },
+              "headers": {
+                "type": "object",
+                "description": "Response headers"
+              },
+              "body": {
+                "description": "Response body"
+              }
+            }
+          },
+          "properties": {
+            "body": {
+              "type": "object",
+              "description": "Response body, deserialized by Integration Service",
+              "properties": {
+                "value": {
+                  "type": "array"
+                }
+              }
+            },
+            "code": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          }
+        },
+        "error": {
+          "type": "object",
+          "description": "Error information if the node fails",
+          "source": "=Error",
+          "var": "error",
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "detail",
+              "category",
+              "status"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Error code as a string"
+              },
+              "message": {
+                "type": "string",
+                "description": "High-level error message"
+              },
+              "detail": {
+                "type": "string",
+                "description": "Detailed error description"
+              },
+              "category": {
+                "type": "string",
+                "description": "Error category"
+              },
+              "status": {
+                "type": "integer",
+                "description": "HTTP status code"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "inputs": {
+        "branches": [],
+        "defaultBranch": {
+          "enabled": true,
+          "label": ""
+        },
+        "retryCount": 2,
+        "detail": {
+          "connector": "uipath-uipath-http",
+          "connectionId": "492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
+          "connectionResourceId": "492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
+          "connectionFolderKey": "fa6e8c3a-a09b-423b-8d6d-40335ce26e70",
+          "method": "POST",
+          "endpoint": "/http-request",
+          "bodyParameters": {
+            "authentication": "connector",
+            "method": "GET",
+            "targetConnector": "uipath-uipath-orchestrator",
+            "connection": "492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
+            "path": "/odata/Buckets",
+            "url": "/odata/Buckets",
+            "headers": {
+              "X-UIPATH-OrganizationUnitId": "=js:$vars.fault.output.folderId"
+            },
+            "query": {
+              "$filter": "=js:$vars.findShot.output.bucketFilter",
+              "$top": "1",
+              "$select": "Id,Name"
+            }
+          },
+          "configuration": "=jsonString:{\"essentialConfiguration\":{\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-http\",\"objectName\":\"http-request\",\"httpMethod\":\"POST\",\"activityType\":\"Curated\",\"version\":\"1.0.0\"},\"objectName\":\"http-request\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":\"POST\",\"path\":\"/http-request\",\"unifiedTypesCompatible\":true,\"savedJitInputFieldId\":\"in_http-request\"}}",
+          "uiPathActivityTypeId": "5c4cc855-b42a-37e6-b910-de8588998fce",
+          "errorState": {
+            "issues": []
+          },
+          "telemetryData": {
+            "connectorKey": "uipath-uipath-http",
+            "connectorName": "HTTP",
+            "operationType": "create",
+            "objectName": "http-request",
+            "objectDisplayName": "HTTP Request",
+            "primaryKeyName": ""
+          }
+        },
+        "errorHandlingEnabled": true
+      }
     },
     {
       "id": "getShotLink",
@@ -4204,13 +4787,13 @@
             "method": "GET",
             "targetConnector": "uipath-uipath-orchestrator",
             "connection": "492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
-            "path": "=js:`/odata/Buckets(${$vars.cfgBucketId})/UiPath.Server.Configuration.OData.GetReadUri`",
-            "url": "=js:`/odata/Buckets(${$vars.cfgBucketId})/UiPath.Server.Configuration.OData.GetReadUri`",
+            "path": "=js:`/odata/Buckets(${($vars.findBucket.output.body.value[0] || { Id: 0 }).Id})/UiPath.Server.Configuration.OData.GetReadUri`",
+            "url": "=js:`/odata/Buckets(${($vars.findBucket.output.body.value[0] || { Id: 0 }).Id})/UiPath.Server.Configuration.OData.GetReadUri`",
             "headers": {
               "X-UIPATH-OrganizationUnitId": "=js:$vars.fault.output.folderId"
             },
             "query": {
-              "path": "=js:`${$vars.fault.output.jobKey}.png`",
+              "path": "=js:$vars.findShot.output.pathQuery",
               "expiryInMinutes": "1440"
             }
           },
@@ -4324,7 +4907,7 @@
         "icon": "code"
       },
       "inputs": {
-        "script": "\n  const body = {\n    model: $vars.cfgGeminiModel,\n    input: [\n      { type: \"text\", text: \"Screenshot of the browser at the moment an unattended robot failed:\\n\" },\n      { type: \"image\", uri: $vars.shotLink, mime_type: \"image/png\" },\n    ],\n    questions: {\n      screen_state: {\n        type: \"choice\",\n        instructions: \"Which screen is the robot on in this screenshot?\",\n        criteria: {\n          app_normal: \"The normal working screen, possibly showing a validation or rejection message.\",\n          login_or_password_expired: \"A sign-in page or a page saying the password has expired.\",\n          error_page: \"An error page, such as a 503 or a browser error.\",\n          other: \"Anything else.\",\n        },\n      },\n    },\n  };\n  return { requestBody: JSON.stringify(body) };\n"
+        "script": "\n  const body = {\n    model: $vars.cfgGeminiModel,\n    input: [\n      { type: \"text\", text: \"Screenshot of the browser at the moment an unattended robot failed:\\n\" },\n      { type: \"image\", uri: $vars.shotLink, mime_type: $vars.findShot.output.mimeType },\n    ],\n    questions: {\n      screen_state: {\n        type: \"choice\",\n        instructions: \"Which screen is the robot on in this screenshot?\",\n        criteria: {\n          app_normal: \"The normal working screen, possibly showing a validation or rejection message.\",\n          login_or_password_expired: \"A sign-in page or a page saying the password has expired.\",\n          error_page: \"An error page, such as a 503 or a browser error.\",\n          other: \"Anything else.\",\n        },\n      },\n    },\n  };\n  return { requestBody: JSON.stringify(body) };\n"
       },
       "outputs": {
         "output": {
@@ -4524,7 +5107,7 @@
         "icon": "code"
       },
       "inputs": {
-        "script": "\n  const ev = $vars.fault.output;\n  const a      = $vars.askJev.output.answers;\n  // Asked when the screen gate (needScreen) let Gemini run and there was a screenshot. A missing\n  // screenshot is not an error: the lane then follows from the text alone.\n  const needed = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;\n  const asked = needed && !$vars.getShotLink?.error;\n  const gem      = $vars.geminiAnswers;\n  const r2 = (x        ) => Math.round(x * 100) / 100;\n\n  const j = {\n    isReal: a.is_real.noul,\n    uiStep: a.ui_step.noul,\n    textEnough: a.text_enough.noul,\n    credentials: a.cause.probabilities.credentials,\n    infrastructure: a.cause.probabilities.infrastructure,\n    codeDefect: a.cause.probabilities.code_defect,\n    fixInCode: a.fix_in_code.noul,\n    complexity: a.fix_complexity.score,\n    // The chance that the fix is more than a small change. The score alone can hide a split answer.\n    bigChange: a.fix_complexity.probabilities[\"2\"] + a.fix_complexity.probabilities[\"3\"],\n    investigate: a.needs_investigation.noul,\n  };\n  const g      = asked ? gem.screen_state.probabilities : {};\n\n  // Lane: first match wins, screen evidence first. Gemini not asked is by design, not a failure.\n  let lane = \"unsure\";\n  let why = \"no rule matched\";\n  if (asked && g.login_or_password_expired >= $vars.cfgCredScreen) {\n    lane = \"creds\"; why = \"Gemini login_or_password_expired \" + r2(g.login_or_password_expired) + \" >= \" + $vars.cfgCredScreen;\n  } else if (asked && g.error_page >= $vars.cfgInfraScreen) {\n    lane = \"infra\"; why = \"Gemini error_page \" + r2(g.error_page) + \" >= \" + $vars.cfgInfraScreen;\n  } else if (j.credentials >= $vars.cfgCredCause) {\n    lane = \"creds\"; why = \"Jev credentials \" + r2(j.credentials) + \" >= \" + $vars.cfgCredCause;\n  } else if (j.infrastructure >= $vars.cfgInfraCause) {\n    lane = \"infra\"; why = \"Jev infrastructure \" + r2(j.infrastructure) + \" >= \" + $vars.cfgInfraCause;\n  } else if (j.codeDefect >= $vars.cfgCodeCause && j.fixInCode >= $vars.cfgCodeFix && (!asked || g.app_normal >= $vars.cfgCodeScreen)) {\n    lane = \"code\";\n    why = \"Jev code_defect \" + r2(j.codeDefect) + \", fix_in_code \" + r2(j.fixInCode)\n      + (asked ? \", Gemini app_normal \" + r2(g.app_normal) : \", Gemini not asked\");\n  }\n\n  // Claude model (code lane only).\n  let model = \"\";\n  let maxTurns = 0;\n  let modelReason = \"\";\n  if (lane === \"code\") {\n    const simple = j.bigChange < $vars.cfgSimpleMaxBig && j.investigate < $vars.cfgSimpleMaxInvestigate;\n    model = simple ? $vars.cfgSimpleModel : $vars.cfgComplexModel;\n    maxTurns = simple ? $vars.cfgSimpleTurns : $vars.cfgComplexTurns;\n    modelReason = model + \": complexity \" + r2(j.complexity) + \", chance of a larger change \" + r2(j.bigChange) + \", needs investigation \" + r2(j.investigate);\n  }\n\n  const jevText = \"is_real \" + r2(j.isReal) + \"; ui_step \" + r2(j.uiStep) + \"; text_enough \" + r2(j.textEnough)\n    + \"; cause: credentials \" + r2(j.credentials) + \", infrastructure \" + r2(j.infrastructure) + \", code_defect \" + r2(j.codeDefect)\n    + \"; fix_in_code \" + r2(j.fixInCode) + \"; fix_complexity \" + r2(j.complexity) + \"; needs_investigation \" + r2(j.investigate);\n  const screenText = asked\n    ? \"login_or_password_expired \" + r2(g.login_or_password_expired) + \", error_page \" + r2(g.error_page) + \", app_normal \" + r2(g.app_normal)\n    : (needed ? \"no screenshot found: ui_step \" : \"not asked: ui_step \") + r2(j.uiStep) + \", text_enough \" + r2(j.textEnough);\n\n  const logTail         = $vars.buildJev.output.logTail;\n  return {\n    lane: lane,\n    model: model,\n    maxTurns: maxTurns,\n    modelReason: modelReason,\n    verdicts: { jev: a, gemini: asked ? gem : null, laneReason: why },\n    evidence: {\n      process: ev.processName,\n      jobKey: ev.jobKey,\n      error: ev.error,\n      logTail: logTail,\n      // First what matters to the person: this may be a fault that is already being handled.\n      jev: ($vars.handled.output.hint ? $vars.handled.output.hint + \"\\n\" : \"\") + jevText,\n      screen: screenText,\n      reasons: \"Lane \" + lane + \": \" + why + (modelReason ? \". Model \" + modelReason : \"\"),\n      screenshot: asked ? $vars.shotLink : needed ? \"not found\" : \"not taken\",\n    },\n    // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.\n    dispatchBody: {\n      job_key: ev.jobKey,\n      process_key: ev.processKey,\n      decided_action: \"fix\",\n      decided_model: model,\n      info: clean(ev.error).slice(0, 20000),\n      log_tail: clean(logTail).slice(-4000),\n      triage_notes: \"Jev: \" + jevText + \"\\nScreen (Gemini): \" + screenText + \"\\nModel: \" + modelReason,\n      pr_branch: \"fix/\" + ev.jobKey,\n    },\n  };\n\n  // Personal data and credentials never go to GitHub, where every input is printed in the run log.\n  // The same patterns as scripts/lib/scrub.mjs in uipath-autofix. GUIDs are job and trace keys: kept.\n  function clean(text        )         {\n    const guids           = [];\n    return String(text)\n      .replace(/\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}/g, \"[REDACTED_JWT]\")\n      .replace(/\\bsk-ant-[A-Za-z0-9_-]{10,}/g, \"[REDACTED_ANTHROPIC_KEY]\")\n      .replace(/\\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, \"[REDACTED_GITHUB_TOKEN]\")\n      .replace(/\\b(UIPATH_CLIENT_SECRET|UIPATH_ACCESS_TOKEN|UIPATH_REFRESH_TOKEN|TYPESAFE_API_KEY|ANTHROPIC_API_KEY)\\s*[=:]\\s*\\S+/g, \"$1=[REDACTED]\")\n      .replace(/\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b/gi, (g) => \"\\u0001G\" + (guids.push(g) - 1) + \"\\u0001\")\n      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[EMAIL]\")\n      .replace(/\\b\\d{3}-\\d{2}-\\d{4}\\b/g, \"[NATIONAL-ID]\")\n      .replace(/\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b/g, \"[IBAN]\")\n      .replace(/\\b\\d(?:[ -]?\\d){12,18}\\b/g, \"[CARD]\")\n      .replace(/\\+\\d[\\d ().-]{7,14}\\d/g, \"[PHONE]\")\n      .replace(/\\u0001G(\\d+)\\u0001/g, (_, i) => guids[Number(i)] || \"\");\n  }\n",
+        "script": "\n  const ev = $vars.fault.output;\n  const a      = $vars.askJev.output.answers;\n  // Asked when the screen gate (needScreen) let Gemini run and the screenshot could be opened. A\n  // missing screenshot is not an error: the lane then follows from the text alone.\n  const shot = $vars.findShot.output;\n  const onScreen = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;\n  const asked = onScreen && shot.found && !$vars.findBucket?.error && !$vars.getShotLink?.error;\n  const gem      = $vars.geminiAnswers;\n  const r2 = (x        ) => Math.round(x * 100) / 100;\n\n  const j = {\n    isReal: a.is_real.noul,\n    uiStep: a.ui_step.noul,\n    textEnough: a.text_enough.noul,\n    credentials: a.cause.probabilities.credentials,\n    infrastructure: a.cause.probabilities.infrastructure,\n    codeDefect: a.cause.probabilities.code_defect,\n    fixInCode: a.fix_in_code.noul,\n    complexity: a.fix_complexity.score,\n    // The chance that the fix is more than a small change. The score alone can hide a split answer.\n    bigChange: a.fix_complexity.probabilities[\"2\"] + a.fix_complexity.probabilities[\"3\"],\n    investigate: a.needs_investigation.noul,\n  };\n  const g      = asked ? gem.screen_state.probabilities : {};\n\n  // Lane: first match wins, screen evidence first. Gemini not asked is by design, not a failure.\n  let lane = \"unsure\";\n  let why = \"no rule matched\";\n  if (asked && g.login_or_password_expired >= $vars.cfgCredScreen) {\n    lane = \"creds\"; why = \"Gemini login_or_password_expired \" + r2(g.login_or_password_expired) + \" >= \" + $vars.cfgCredScreen;\n  } else if (asked && g.error_page >= $vars.cfgInfraScreen) {\n    lane = \"infra\"; why = \"Gemini error_page \" + r2(g.error_page) + \" >= \" + $vars.cfgInfraScreen;\n  } else if (j.credentials >= $vars.cfgCredCause) {\n    lane = \"creds\"; why = \"Jev credentials \" + r2(j.credentials) + \" >= \" + $vars.cfgCredCause;\n  } else if (j.infrastructure >= $vars.cfgInfraCause) {\n    lane = \"infra\"; why = \"Jev infrastructure \" + r2(j.infrastructure) + \" >= \" + $vars.cfgInfraCause;\n  } else if (j.codeDefect >= $vars.cfgCodeCause && j.fixInCode >= $vars.cfgCodeFix && (!asked || g.app_normal >= $vars.cfgCodeScreen)) {\n    lane = \"code\";\n    why = \"Jev code_defect \" + r2(j.codeDefect) + \", fix_in_code \" + r2(j.fixInCode)\n      + (asked ? \", Gemini app_normal \" + r2(g.app_normal) : \", Gemini not asked\");\n  }\n\n  // Claude model (code lane only).\n  let model = \"\";\n  let maxTurns = 0;\n  let modelReason = \"\";\n  if (lane === \"code\") {\n    const simple = j.bigChange < $vars.cfgSimpleMaxBig && j.investigate < $vars.cfgSimpleMaxInvestigate;\n    model = simple ? $vars.cfgSimpleModel : $vars.cfgComplexModel;\n    maxTurns = simple ? $vars.cfgSimpleTurns : $vars.cfgComplexTurns;\n    modelReason = model + \": complexity \" + r2(j.complexity) + \", chance of a larger change \" + r2(j.bigChange) + \", needs investigation \" + r2(j.investigate);\n  }\n\n  const jevText = \"is_real \" + r2(j.isReal) + \"; ui_step \" + r2(j.uiStep) + \"; text_enough \" + r2(j.textEnough)\n    + \"; cause: credentials \" + r2(j.credentials) + \", infrastructure \" + r2(j.infrastructure) + \", code_defect \" + r2(j.codeDefect)\n    + \"; fix_in_code \" + r2(j.fixInCode) + \"; fix_complexity \" + r2(j.complexity) + \"; needs_investigation \" + r2(j.investigate);\n  const screenText = asked\n    ? \"login_or_password_expired \" + r2(g.login_or_password_expired) + \", error_page \" + r2(g.error_page) + \", app_normal \" + r2(g.app_normal)\n    : (!onScreen ? \"not asked: ui_step \" : shot.found ? \"screenshot could not be opened: ui_step \" : \"no screenshot in the robot log: ui_step \") + r2(j.uiStep) + \", text_enough \" + r2(j.textEnough);\n\n  const logTail         = $vars.buildJev.output.logTail;\n  return {\n    lane: lane,\n    model: model,\n    maxTurns: maxTurns,\n    modelReason: modelReason,\n    verdicts: { jev: a, gemini: asked ? gem : null, laneReason: why },\n    evidence: {\n      process: ev.processName,\n      jobKey: ev.jobKey,\n      error: ev.error,\n      logTail: logTail,\n      // First what matters to the person: this may be a fault that is already being handled.\n      jev: ($vars.handled.output.hint ? $vars.handled.output.hint + \"\\n\" : \"\") + jevText,\n      screen: screenText,\n      reasons: \"Lane \" + lane + \": \" + why + (modelReason ? \". Model \" + modelReason : \"\"),\n      screenshot: asked ? $vars.shotLink : shot.found ? shot.path + \" in bucket \" + shot.bucket : \"none in the robot log\",\n    },\n    // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.\n    dispatchBody: {\n      job_key: ev.jobKey,\n      process_key: ev.processKey,\n      decided_action: \"fix\",\n      decided_model: model,\n      info: clean(ev.error).slice(0, 20000),\n      log_tail: clean(logTail).slice(-4000),\n      triage_notes: \"Jev: \" + jevText + \"\\nScreen (Gemini): \" + screenText + \"\\nModel: \" + modelReason,\n      pr_branch: \"fix/\" + ev.jobKey,\n    },\n  };\n\n  // Personal data and credentials never go to GitHub, where every input is printed in the run log.\n  // The same patterns as scripts/lib/scrub.mjs in uipath-autofix. GUIDs are job and trace keys: kept.\n  function clean(text        )         {\n    const guids           = [];\n    return String(text)\n      .replace(/\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}/g, \"[REDACTED_JWT]\")\n      .replace(/\\bsk-ant-[A-Za-z0-9_-]{10,}/g, \"[REDACTED_ANTHROPIC_KEY]\")\n      .replace(/\\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, \"[REDACTED_GITHUB_TOKEN]\")\n      .replace(/\\b(UIPATH_CLIENT_SECRET|UIPATH_ACCESS_TOKEN|UIPATH_REFRESH_TOKEN|TYPESAFE_API_KEY|ANTHROPIC_API_KEY)\\s*[=:]\\s*\\S+/g, \"$1=[REDACTED]\")\n      .replace(/\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b/gi, (g) => \"\\u0001G\" + (guids.push(g) - 1) + \"\\u0001\")\n      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[EMAIL]\")\n      .replace(/\\b\\d{3}-\\d{2}-\\d{4}\\b/g, \"[NATIONAL-ID]\")\n      .replace(/\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b/g, \"[IBAN]\")\n      .replace(/\\b\\d(?:[ -]?\\d){12,18}\\b/g, \"[CARD]\")\n      .replace(/\\+\\d[\\d ().-]{7,14}\\d/g, \"[PHONE]\")\n      .replace(/\\u0001G(\\d+)\\u0001/g, (_, i) => guids[Number(i)] || \"\");\n  }\n",
         "errorHandlingEnabled": true
       },
       "outputs": {
@@ -5149,16 +5732,6 @@
           },
           "var": "cfgComplexTurns"
         },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
-        },
         "shotLink": {
           "type": "string",
           "description": "",
@@ -5686,16 +6259,6 @@
             "fieldType": "number"
           },
           "var": "cfgComplexTurns"
-        },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
         },
         "shotLink": {
           "type": "string",
@@ -8326,16 +8889,6 @@
           },
           "var": "cfgComplexTurns"
         },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
-        },
         "shotLink": {
           "type": "string",
           "description": "",
@@ -9426,16 +9979,6 @@
           },
           "var": "cfgComplexTurns"
         },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
-        },
         "shotLink": {
           "type": "string",
           "description": "",
@@ -9850,16 +10393,6 @@
           },
           "var": "cfgComplexTurns"
         },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
-        },
         "shotLink": {
           "type": "string",
           "description": "",
@@ -10069,7 +10602,7 @@
         }
       },
       "inputs": {
-        "script": "\n  // Everything that would otherwise end in silence comes here: one task, for the person who can\n  // act on it. The order matters: what happened last counts.\n  const f = $vars.fault?.output || $vars.readEvent?.output || {};\n  const run = $vars.dispatch?.output && $vars.dispatch?.output.body ? $vars.dispatch?.output.body : {};\n  const result = $vars.runResult?.output || {};\n  const pr = $vars.pr || {};\n  const owner = $vars.findOwner?.output || {};\n  const evidence = $vars.route?.output ? $vars.route?.output.evidence : {};\n  const title = $vars.compare?.output && $vars.compare?.output.title ? $vars.compare?.output.title : f.processName || \"unknown process\";\n  const contact = $vars.cfgContact;\n  const reviewer = owner.ownerEmail || contact;\n  // An HTTP step keeps its error details in output, every other step in error.\n  const says = (error     , output     ) => {\n    const e = error && typeof error === \"object\" ? error : output || {};\n    // The connector wraps a service's own words: \"Received failure from vendor system\", \"HTTP Status: 409 - ...\".\n    return [e.status, e.message, e.detail]\n      .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n      .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  };\n  const steps                       = [\n    [\"Looking up the job in Orchestrator\", $vars.fault?.error, null],\n    [\"Reading the earlier faults from Orchestrator\", $vars.readFaults?.error, $vars.readFaults?.output],\n    [\"Reading the open tasks from Orchestrator\", $vars.readTasks?.error, $vars.readTasks?.output],\n    [\"Comparing the fault with earlier ones\", $vars.compare?.error, null],\n    [\"Reading the setup of the process from Data Fabric (FaultTriageConfig)\", $vars.configOf?.error, null],\n    [\"Reading the robot log from Orchestrator\", $vars.getLogs?.error, $vars.getLogs?.output],\n    [\"Preparing the question for Jev\", $vars.buildJev?.error, null],\n    [\"Asking Jev\", $vars.askJev?.error, null],\n    [\"Asking Gemini about the screenshot\", $vars.askGemini?.error, $vars.askGemini?.output],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error, null],\n    [\"Finding the owner and the repository\", $vars.findOwner?.error, null],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error, $vars.dispatch?.output],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitRun?.error, null],\n    [\"Reading the result of the fix Action\", $vars.readArtifacts?.error, $vars.readArtifacts?.output],\n    [\"Reading the pull request\", $vars.readPr?.error, $vars.readPr?.output],\n    [\"Posting your notes on the pull request\", $vars.commentReject?.error, $vars.commentReject?.output],\n    [\"Closing the pull request\", $vars.closePr?.error, $vars.closePr?.output],\n  ];\n  const broken = steps.find((s) => Boolean(s[1]));\n\n  let ask = \"\";\n  let what = \"\";\n  let link = run.html_url || \"\";\n  let to = reviewer;\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1], broken[2]) || \"no details\");\n    link = pr.url || link;\n    to = contact;\n  } else if ($vars.merge?.error || ($vars.merge?.output && $vars.merge?.output.body)) {\n    ask = \"Not merged\";\n    what = \"You approved pull request #\" + pr.number + \", but GitHub did not merge it: \" + ($vars.merge?.error ? says($vars.merge?.error, $vars.merge?.output) : \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n    link = pr.url;\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\";\n    what = \"The fix Action found no fix that passes the checks. The diagnosis is in issue #\" + result.number + \".\";\n    link = result.url;\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n    link = result.url;\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.runEnded === true\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    const at = \"process \" + f.processName + \", application \" + owner.app;\n    what = (!owner.app\n      ? \"It is not clear which application of process \" + f.processName + \" failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription.\"\n      : owner.matches === 1\n        ? \"FaultTriageConfig has no \" + owner.ownerColumn + \" for \" + at + \".\"\n        : \"FaultTriageConfig has \" + owner.matches + \" rows for \" + at + \". It needs exactly one.\")\n      + \"\\nNobody else was told about this fault.\";\n    to = contact;\n  } else if ($vars.route?.output.lane === \"code\" && owner.repoMissing) {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but FaultTriageConfig has \" + (owner.repo ? \"the repository \\\"\" + owner.repo + \"\\\"\" : \"no repository\") + \" for process \" + f.processName + \", application \" + owner.app + \". It must look like owner/name. No fix was started.\";\n    to = contact;\n  } else {\n    ask = \"Decide what to do\";\n    what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + title,\n    what: what,\n    link: link || \"\",\n    process: f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: evidence.logTail || ($vars.buildJev?.output ? $vars.buildJev?.output.logTail : \"\") || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: $vars.route?.output ? $vars.route?.output.lane : \"\",\n    verdicts: $vars.route?.output ? $vars.route?.output.verdicts : {},\n    pullRequestUrl: pr.url || \"\",\n  };\n"
+        "script": "\n  // Everything that would otherwise end in silence comes here: one task, for the person who can\n  // act on it. The order matters: what happened last counts.\n  const f = $vars.fault?.output || $vars.readEvent?.output || {};\n  const run = $vars.dispatch?.output && $vars.dispatch?.output.body ? $vars.dispatch?.output.body : {};\n  const result = $vars.runResult?.output || {};\n  const pr = $vars.pr || {};\n  const owner = $vars.findOwner?.output || {};\n  const evidence = $vars.route?.output ? $vars.route?.output.evidence : {};\n  const title = $vars.compare?.output && $vars.compare?.output.title ? $vars.compare?.output.title : f.processName || \"unknown process\";\n  const contact = $vars.cfgContact;\n  const reviewer = owner.ownerEmail || contact;\n  // An HTTP step keeps its error details in output, every other step in error.\n  const says = (error     , output     ) => {\n    const e = error && typeof error === \"object\" ? error : output || {};\n    // The connector wraps a service's own words: \"Received failure from vendor system\", \"HTTP Status: 409 - ...\".\n    return [e.status, e.message, e.detail]\n      .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n      .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  };\n  const steps                       = [\n    [\"Looking up the job in Orchestrator\", $vars.fault?.error, null],\n    [\"Reading the earlier faults from Orchestrator\", $vars.readFaults?.error, $vars.readFaults?.output],\n    [\"Reading the open tasks from Orchestrator\", $vars.readTasks?.error, $vars.readTasks?.output],\n    [\"Comparing the fault with earlier ones\", $vars.compare?.error, null],\n    [\"Reading the setup of the process from Data Fabric (FaultTriageConfig)\", $vars.configOf?.error, null],\n    [\"Reading the robot log from Orchestrator\", $vars.getLogs?.error, $vars.getLogs?.output],\n    [\"Looking for the screenshot in the robot log\", $vars.findShot?.error, null],\n    [\"Preparing the question for Jev\", $vars.buildJev?.error, null],\n    [\"Asking Jev\", $vars.askJev?.error, null],\n    [\"Asking Gemini about the screenshot\", $vars.askGemini?.error, $vars.askGemini?.output],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error, null],\n    [\"Finding the owner and the repository\", $vars.findOwner?.error, null],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error, $vars.dispatch?.output],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitRun?.error, null],\n    [\"Reading the result of the fix Action\", $vars.readArtifacts?.error, $vars.readArtifacts?.output],\n    [\"Reading the pull request\", $vars.readPr?.error, $vars.readPr?.output],\n    [\"Posting your notes on the pull request\", $vars.commentReject?.error, $vars.commentReject?.output],\n    [\"Closing the pull request\", $vars.closePr?.error, $vars.closePr?.output],\n  ];\n  const broken = steps.find((s) => Boolean(s[1]));\n\n  let ask = \"\";\n  let what = \"\";\n  let link = run.html_url || \"\";\n  let to = reviewer;\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1], broken[2]) || \"no details\");\n    link = pr.url || link;\n    to = contact;\n  } else if ($vars.merge?.error || ($vars.merge?.output && $vars.merge?.output.body)) {\n    ask = \"Not merged\";\n    what = \"You approved pull request #\" + pr.number + \", but GitHub did not merge it: \" + ($vars.merge?.error ? says($vars.merge?.error, $vars.merge?.output) : \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n    link = pr.url;\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\";\n    what = \"The fix Action found no fix that passes the checks. The diagnosis is in issue #\" + result.number + \".\";\n    link = result.url;\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n    link = result.url;\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.runEnded === true\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    const at = \"process \" + f.processName + \", application \" + owner.app;\n    what = (!owner.app\n      ? \"It is not clear which application of process \" + f.processName + \" failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription.\"\n      : owner.matches === 1\n        ? \"FaultTriageConfig has no \" + owner.ownerColumn + \" for \" + at + \".\"\n        : \"FaultTriageConfig has \" + owner.matches + \" rows for \" + at + \". It needs exactly one.\")\n      + \"\\nNobody else was told about this fault.\";\n    to = contact;\n  } else if ($vars.route?.output.lane === \"code\" && owner.repoMissing) {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but FaultTriageConfig has \" + (owner.repo ? \"the repository \\\"\" + owner.repo + \"\\\"\" : \"no repository\") + \" for process \" + f.processName + \", application \" + owner.app + \". It must look like owner/name. No fix was started.\";\n    to = contact;\n  } else {\n    ask = \"Decide what to do\";\n    what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + title,\n    what: what,\n    link: link || \"\",\n    process: f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: evidence.logTail || ($vars.buildJev?.output ? $vars.buildJev?.output.logTail : \"\") || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: $vars.route?.output ? $vars.route?.output.lane : \"\",\n    verdicts: $vars.route?.output ? $vars.route?.output.verdicts : {},\n    pullRequestUrl: pr.url || \"\",\n  };\n"
       }
     },
     {
@@ -10505,16 +11038,6 @@
           },
           "var": "cfgComplexTurns"
         },
-        "cfgBucketId": {
-          "type": "string",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgBucketId",
-            "fieldType": "string"
-          },
-          "var": "cfgBucketId"
-        },
         "shotLink": {
           "type": "string",
           "description": "",
@@ -10787,466 +11310,494 @@
       "id": "edge_23",
       "sourceNodeId": "getLogs",
       "sourcePort": "default",
-      "targetNodeId": "buildJev",
+      "targetNodeId": "findShot",
       "targetPort": "input"
     },
     {
       "id": "edge_24",
+      "sourceNodeId": "findShot",
+      "sourcePort": "success",
+      "targetNodeId": "buildJev",
+      "targetPort": "input"
+    },
+    {
+      "id": "edge_25",
       "sourceNodeId": "buildJev",
       "sourcePort": "success",
       "targetNodeId": "askJev",
       "targetPort": "input"
     },
     {
-      "id": "edge_25",
+      "id": "edge_26",
       "sourceNodeId": "askJev",
       "sourcePort": "output",
       "targetNodeId": "closeIt",
       "targetPort": "input"
     },
     {
-      "id": "edge_26",
+      "id": "edge_27",
       "sourceNodeId": "closeIt",
       "sourcePort": "true",
       "targetNodeId": "endClosed",
       "targetPort": "input"
     },
     {
-      "id": "edge_27",
+      "id": "edge_28",
       "sourceNodeId": "closeIt",
       "sourcePort": "false",
       "targetNodeId": "needScreen",
       "targetPort": "input"
     },
     {
-      "id": "edge_28",
+      "id": "edge_29",
       "sourceNodeId": "needScreen",
       "sourcePort": "true",
+      "targetNodeId": "findBucket",
+      "targetPort": "input"
+    },
+    {
+      "id": "edge_30",
+      "sourceNodeId": "findBucket",
+      "sourcePort": "default",
       "targetNodeId": "getShotLink",
       "targetPort": "input"
     },
     {
-      "id": "edge_29",
+      "id": "edge_31",
       "sourceNodeId": "getShotLink",
       "sourcePort": "default",
       "targetNodeId": "buildGemini",
       "targetPort": "input"
     },
     {
-      "id": "edge_30",
+      "id": "edge_32",
       "sourceNodeId": "buildGemini",
       "sourcePort": "success",
       "targetNodeId": "askGemini",
       "targetPort": "input"
     },
     {
-      "id": "edge_31",
+      "id": "edge_33",
       "sourceNodeId": "askGemini",
       "sourcePort": "default",
       "targetNodeId": "route",
       "targetPort": "input"
     },
     {
-      "id": "edge_32",
+      "id": "edge_34",
       "sourceNodeId": "needScreen",
       "sourcePort": "false",
       "targetNodeId": "route",
       "targetPort": "input"
     },
     {
-      "id": "edge_33",
+      "id": "edge_35",
       "sourceNodeId": "route",
       "sourcePort": "success",
       "targetNodeId": "findOwner",
       "targetPort": "input"
     },
     {
-      "id": "edge_34",
+      "id": "edge_36",
       "sourceNodeId": "findOwner",
       "sourcePort": "success",
       "targetNodeId": "ownerMissing",
       "targetPort": "input"
     },
     {
-      "id": "edge_35",
+      "id": "edge_37",
       "sourceNodeId": "ownerMissing",
       "sourcePort": "false",
       "targetNodeId": "byLane",
       "targetPort": "input"
     },
     {
-      "id": "edge_36",
+      "id": "edge_38",
       "sourceNodeId": "byLane",
       "sourcePort": "case-case_1",
       "targetNodeId": "platformTask",
       "targetPort": "input"
     },
     {
-      "id": "edge_37",
+      "id": "edge_39",
       "sourceNodeId": "platformTask",
       "sourcePort": "outcome-done",
       "targetNodeId": "end2",
       "targetPort": "input"
     },
     {
-      "id": "edge_38",
+      "id": "edge_40",
       "sourceNodeId": "byLane",
       "sourcePort": "case-case_2",
       "targetNodeId": "credTask",
       "targetPort": "input"
     },
     {
-      "id": "edge_39",
+      "id": "edge_41",
       "sourceNodeId": "credTask",
       "sourcePort": "outcome-done",
       "targetNodeId": "end3",
       "targetPort": "input"
     },
     {
-      "id": "edge_40",
+      "id": "edge_42",
       "sourceNodeId": "byLane",
       "sourcePort": "case-case_3",
       "targetNodeId": "repoMissing",
       "targetPort": "input"
     },
     {
-      "id": "edge_41",
+      "id": "edge_43",
       "sourceNodeId": "repoMissing",
       "sourcePort": "false",
       "targetNodeId": "dispatch",
       "targetPort": "input"
     },
     {
-      "id": "edge_42",
+      "id": "edge_44",
       "sourceNodeId": "dispatch",
       "sourcePort": "default",
       "targetNodeId": "waitRun",
       "targetPort": "input"
     },
     {
-      "id": "edge_43",
+      "id": "edge_45",
       "sourceNodeId": "waitRun",
       "sourcePort": "start",
       "targetNodeId": "pause",
       "targetPort": "input"
     },
     {
-      "id": "edge_44",
+      "id": "edge_46",
       "sourceNodeId": "pause",
       "sourcePort": "output",
       "targetNodeId": "readRun",
       "targetPort": "input"
     },
     {
-      "id": "edge_45",
+      "id": "edge_47",
       "sourceNodeId": "readRun",
       "sourcePort": "default",
       "targetNodeId": "waitRun",
       "targetPort": "continue"
     },
     {
-      "id": "edge_46",
+      "id": "edge_48",
       "sourceNodeId": "waitRun",
       "sourcePort": "success",
       "targetNodeId": "readArtifacts",
       "targetPort": "input"
     },
     {
-      "id": "edge_47",
+      "id": "edge_49",
       "sourceNodeId": "readArtifacts",
       "sourcePort": "default",
       "targetNodeId": "runResult",
       "targetPort": "input"
     },
     {
-      "id": "edge_48",
+      "id": "edge_50",
       "sourceNodeId": "runResult",
       "sourcePort": "success",
       "targetNodeId": "gotPr",
       "targetPort": "input"
     },
     {
-      "id": "edge_49",
+      "id": "edge_51",
       "sourceNodeId": "gotPr",
       "sourcePort": "true",
       "targetNodeId": "readPr",
       "targetPort": "input"
     },
     {
-      "id": "edge_50",
+      "id": "edge_52",
       "sourceNodeId": "readPr",
       "sourcePort": "default",
       "targetNodeId": "mergeApproval",
       "targetPort": "input"
     },
     {
-      "id": "edge_51",
+      "id": "edge_53",
       "sourceNodeId": "mergeApproval",
       "sourcePort": "outcome-approve-merge",
       "targetNodeId": "merge",
       "targetPort": "input"
     },
     {
-      "id": "edge_52",
+      "id": "edge_54",
       "sourceNodeId": "merge",
       "sourcePort": "default",
       "targetNodeId": "merged",
       "targetPort": "input"
     },
     {
-      "id": "edge_53",
+      "id": "edge_55",
       "sourceNodeId": "merged",
       "sourcePort": "true",
       "targetNodeId": "end4",
       "targetPort": "input"
     },
     {
-      "id": "edge_54",
+      "id": "edge_56",
       "sourceNodeId": "mergeApproval",
       "sourcePort": "outcome-reject",
       "targetNodeId": "rejectNote",
       "targetPort": "input"
     },
     {
-      "id": "edge_55",
+      "id": "edge_57",
       "sourceNodeId": "rejectNote",
       "sourcePort": "success",
       "targetNodeId": "commentReject",
       "targetPort": "input"
     },
     {
-      "id": "edge_56",
+      "id": "edge_58",
       "sourceNodeId": "commentReject",
       "sourcePort": "default",
       "targetNodeId": "closePr",
       "targetPort": "input"
     },
     {
-      "id": "edge_57",
+      "id": "edge_59",
       "sourceNodeId": "closePr",
       "sourcePort": "default",
       "targetNodeId": "end5",
       "targetPort": "input"
     },
     {
-      "id": "edge_58",
+      "id": "edge_60",
       "sourceNodeId": "gotPr",
       "sourcePort": "false",
       "targetNodeId": "gotComment",
       "targetPort": "input"
     },
     {
-      "id": "edge_59",
+      "id": "edge_61",
       "sourceNodeId": "gotComment",
       "sourcePort": "true",
       "targetNodeId": "endTracked",
       "targetPort": "input"
     },
     {
-      "id": "edge_60",
+      "id": "edge_62",
       "sourceNodeId": "gotComment",
       "sourcePort": "false",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_61",
+      "id": "edge_63",
       "sourceNodeId": "byLane",
       "sourcePort": "default",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_62",
+      "id": "edge_64",
       "sourceNodeId": "explain",
       "sourcePort": "success",
       "targetNodeId": "tellPerson",
       "targetPort": "input"
     },
     {
-      "id": "edge_63",
+      "id": "edge_65",
       "sourceNodeId": "tellPerson",
       "sourcePort": "outcome-done",
       "targetNodeId": "endTold",
       "targetPort": "input"
     },
     {
-      "id": "edge_64",
+      "id": "edge_66",
       "sourceNodeId": "lookupJob",
       "sourcePort": "error",
       "targetNodeId": "fault",
       "targetPort": "input"
     },
     {
-      "id": "edge_65",
+      "id": "edge_67",
       "sourceNodeId": "fault",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_66",
+      "id": "edge_68",
       "sourceNodeId": "readFaults",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_67",
+      "id": "edge_69",
       "sourceNodeId": "readTasks",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_68",
+      "id": "edge_70",
       "sourceNodeId": "compare",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_69",
+      "id": "edge_71",
       "sourceNodeId": "askSameFault",
       "sourcePort": "error",
       "targetNodeId": "handled",
       "targetPort": "input"
     },
     {
-      "id": "edge_70",
+      "id": "edge_72",
       "sourceNodeId": "handled",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_71",
+      "id": "edge_73",
       "sourceNodeId": "configOf",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_72",
+      "id": "edge_74",
       "sourceNodeId": "getLogs",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_73",
+      "id": "edge_75",
+      "sourceNodeId": "findShot",
+      "sourcePort": "error",
+      "targetNodeId": "explain",
+      "targetPort": "input"
+    },
+    {
+      "id": "edge_76",
       "sourceNodeId": "buildJev",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_74",
+      "id": "edge_77",
       "sourceNodeId": "askJev",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_75",
+      "id": "edge_78",
+      "sourceNodeId": "findBucket",
+      "sourcePort": "error",
+      "targetNodeId": "route",
+      "targetPort": "input"
+    },
+    {
+      "id": "edge_79",
       "sourceNodeId": "getShotLink",
       "sourcePort": "error",
       "targetNodeId": "route",
       "targetPort": "input"
     },
     {
-      "id": "edge_76",
+      "id": "edge_80",
       "sourceNodeId": "askGemini",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_77",
+      "id": "edge_81",
       "sourceNodeId": "route",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_78",
+      "id": "edge_82",
       "sourceNodeId": "findOwner",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_79",
+      "id": "edge_83",
       "sourceNodeId": "ownerMissing",
       "sourcePort": "true",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_80",
+      "id": "edge_84",
       "sourceNodeId": "repoMissing",
       "sourcePort": "true",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_81",
+      "id": "edge_85",
       "sourceNodeId": "dispatch",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_82",
+      "id": "edge_86",
       "sourceNodeId": "waitRun",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_83",
+      "id": "edge_87",
       "sourceNodeId": "readArtifacts",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_84",
+      "id": "edge_88",
       "sourceNodeId": "readPr",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_85",
+      "id": "edge_89",
       "sourceNodeId": "merge",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_86",
+      "id": "edge_90",
       "sourceNodeId": "merged",
       "sourcePort": "false",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_87",
+      "id": "edge_91",
       "sourceNodeId": "commentReject",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_88",
+      "id": "edge_92",
       "sourceNodeId": "closePr",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_89",
+      "id": "edge_93",
       "sourceNodeId": "debug",
       "sourcePort": "output",
       "targetNodeId": "readEvent",
@@ -14097,12 +14648,6 @@
         "defaultValue": 40
       },
       {
-        "id": "cfgBucketId",
-        "direction": "inout",
-        "type": "string",
-        "defaultValue": "485596"
-      },
-      {
         "id": "shotLink",
         "direction": "inout",
         "type": "string",
@@ -14600,15 +15145,6 @@
         "binding": {
           "nodeId": "endRefused",
           "outputId": "cfgComplexTurns"
-        }
-      },
-      {
-        "id": "endRefused.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "endRefused",
-          "outputId": "cfgBucketId"
         }
       },
       {
@@ -15228,15 +15764,6 @@
         }
       },
       {
-        "id": "endHandled.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "endHandled",
-          "outputId": "cfgBucketId"
-        }
-      },
-      {
         "id": "endHandled.shotLink",
         "type": "string",
         "description": "",
@@ -15613,15 +16140,6 @@
         }
       },
       {
-        "id": "endNotMapped.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "endNotMapped",
-          "outputId": "cfgBucketId"
-        }
-      },
-      {
         "id": "endNotMapped.shotLink",
         "type": "string",
         "description": "",
@@ -15760,6 +16278,58 @@
         "description": "Error information if the node fails",
         "binding": {
           "nodeId": "getLogs",
+          "outputId": "error"
+        }
+      },
+      {
+        "id": "findShot.output",
+        "type": "object",
+        "description": "The return value of the script",
+        "binding": {
+          "nodeId": "findShot",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "findShot.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "findShot",
           "outputId": "error"
         }
       },
@@ -16093,15 +16663,6 @@
         }
       },
       {
-        "id": "endClosed.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "endClosed",
-          "outputId": "cfgBucketId"
-        }
-      },
-      {
         "id": "endClosed.shotLink",
         "type": "string",
         "description": "",
@@ -16189,6 +16750,74 @@
         "binding": {
           "nodeId": "endClosed",
           "outputId": "cfgCloseCause"
+        }
+      },
+      {
+        "id": "findBucket.output",
+        "type": "object",
+        "description": "HTTP response object",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "integer",
+              "description": "HTTP status code"
+            },
+            "headers": {
+              "type": "object",
+              "description": "Response headers"
+            },
+            "body": {
+              "description": "Response body"
+            }
+          }
+        },
+        "binding": {
+          "nodeId": "findBucket",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "findBucket.error",
+        "type": "object",
+        "description": "Error information if the node fails",
+        "schema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "detail",
+            "category",
+            "status"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Error code as a string"
+            },
+            "message": {
+              "type": "string",
+              "description": "High-level error message"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Detailed error description"
+            },
+            "category": {
+              "type": "string",
+              "description": "Error category"
+            },
+            "status": {
+              "type": "integer",
+              "description": "HTTP status code"
+            }
+          },
+          "additionalProperties": false
+        },
+        "binding": {
+          "nodeId": "findBucket",
+          "outputId": "error"
         }
       },
       {
@@ -16423,15 +17052,6 @@
         "binding": {
           "nodeId": "end2",
           "outputId": "cfgComplexTurns"
-        }
-      },
-      {
-        "id": "end2.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "end2",
-          "outputId": "cfgBucketId"
         }
       },
       {
@@ -17037,15 +17657,6 @@
         }
       },
       {
-        "id": "end3.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "end3",
-          "outputId": "cfgBucketId"
-        }
-      },
-      {
         "id": "end3.shotLink",
         "type": "string",
         "description": "",
@@ -17385,15 +17996,6 @@
         "binding": {
           "nodeId": "end4",
           "outputId": "cfgComplexTurns"
-        }
-      },
-      {
-        "id": "end4.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "end4",
-          "outputId": "cfgBucketId"
         }
       },
       {
@@ -18194,15 +18796,6 @@
         }
       },
       {
-        "id": "end5.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "end5",
-          "outputId": "cfgBucketId"
-        }
-      },
-      {
         "id": "end5.shotLink",
         "type": "string",
         "description": "",
@@ -18524,15 +19117,6 @@
         "binding": {
           "nodeId": "endTracked",
           "outputId": "cfgComplexTurns"
-        }
-      },
-      {
-        "id": "endTracked.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "endTracked",
-          "outputId": "cfgBucketId"
         }
       },
       {
@@ -18927,15 +19511,6 @@
         "binding": {
           "nodeId": "endTold",
           "outputId": "cfgComplexTurns"
-        }
-      },
-      {
-        "id": "endTold.cfgBucketId",
-        "type": "string",
-        "description": "",
-        "binding": {
-          "nodeId": "endTold",
-          "outputId": "cfgBucketId"
         }
       },
       {
@@ -19388,7 +19963,7 @@
       },
       "buildJev": {
         "position": {
-          "x": 3328,
+          "x": 3520,
           "y": 144
         },
         "size": {
@@ -19403,7 +19978,7 @@
       },
       "askJev": {
         "position": {
-          "x": 3520,
+          "x": 3712,
           "y": 144
         },
         "size": {
@@ -19418,7 +19993,7 @@
       },
       "closeIt": {
         "position": {
-          "x": 3712,
+          "x": 3904,
           "y": 144
         },
         "size": {
@@ -19448,7 +20023,7 @@
       },
       "needScreen": {
         "position": {
-          "x": 3904,
+          "x": 4096,
           "y": 320
         },
         "size": {
@@ -19459,7 +20034,7 @@
       },
       "getShotLink": {
         "position": {
-          "x": 4096,
+          "x": 4480,
           "y": 304
         },
         "size": {
@@ -19474,7 +20049,7 @@
       },
       "buildGemini": {
         "position": {
-          "x": 4288,
+          "x": 4672,
           "y": 304
         },
         "size": {
@@ -19489,7 +20064,7 @@
       },
       "askGemini": {
         "position": {
-          "x": 4480,
+          "x": 4864,
           "y": 304
         },
         "size": {
@@ -19504,7 +20079,7 @@
       },
       "route": {
         "position": {
-          "x": 4672,
+          "x": 5056,
           "y": 304
         },
         "size": {
@@ -19519,7 +20094,7 @@
       },
       "byLane": {
         "position": {
-          "x": 5248,
+          "x": 5632,
           "y": 272
         },
         "size": {
@@ -19534,7 +20109,7 @@
       },
       "platformTask": {
         "position": {
-          "x": 5456,
+          "x": 5840,
           "y": -64
         },
         "size": {
@@ -19549,7 +20124,7 @@
       },
       "end2": {
         "position": {
-          "x": 5648,
+          "x": 6032,
           "y": -64
         },
         "size": {
@@ -19564,7 +20139,7 @@
       },
       "credTask": {
         "position": {
-          "x": 5456,
+          "x": 5840,
           "y": 128
         },
         "size": {
@@ -19579,7 +20154,7 @@
       },
       "end3": {
         "position": {
-          "x": 5648,
+          "x": 6032,
           "y": 128
         },
         "size": {
@@ -19594,7 +20169,7 @@
       },
       "dispatch": {
         "position": {
-          "x": 6032,
+          "x": 6416,
           "y": 320
         },
         "size": {
@@ -19624,7 +20199,7 @@
       },
       "mergeApproval": {
         "position": {
-          "x": 7856,
+          "x": 8240,
           "y": 496
         },
         "size": {
@@ -19639,7 +20214,7 @@
       },
       "merge": {
         "position": {
-          "x": 8048,
+          "x": 8432,
           "y": 480
         },
         "size": {
@@ -19654,7 +20229,7 @@
       },
       "end4": {
         "position": {
-          "x": 8432,
+          "x": 8816,
           "y": 480
         },
         "size": {
@@ -19669,7 +20244,7 @@
       },
       "commentReject": {
         "position": {
-          "x": 8240,
+          "x": 8624,
           "y": 672
         },
         "size": {
@@ -19684,7 +20259,7 @@
       },
       "end5": {
         "position": {
-          "x": 9200,
+          "x": 9584,
           "y": 672
         },
         "size": {
@@ -19699,7 +20274,7 @@
       },
       "findOwner": {
         "position": {
-          "x": 4864,
+          "x": 5248,
           "y": 304
         },
         "size": {
@@ -19710,7 +20285,7 @@
       },
       "ownerMissing": {
         "position": {
-          "x": 5056,
+          "x": 5440,
           "y": 304
         },
         "size": {
@@ -19754,7 +20329,7 @@
       },
       "repoMissing": {
         "position": {
-          "x": 5840,
+          "x": 6224,
           "y": 320
         },
         "size": {
@@ -19917,10 +20492,32 @@
         },
         "collapsed": false
       },
+      "findShot": {
+        "position": {
+          "x": 3328,
+          "y": 144
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
       "endClosed": {
         "position": {
-          "x": 3904,
+          "x": 4096,
           "y": 144
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false
+      },
+      "findBucket": {
+        "position": {
+          "x": 4288,
+          "y": 320
         },
         "size": {
           "width": 96,
@@ -19930,7 +20527,7 @@
       },
       "waitRun": {
         "position": {
-          "x": 6224,
+          "x": 6608,
           "y": 496
         },
         "size": {
@@ -19952,7 +20549,7 @@
       },
       "readArtifacts": {
         "position": {
-          "x": 6896,
+          "x": 7280,
           "y": 496
         },
         "size": {
@@ -19963,7 +20560,7 @@
       },
       "runResult": {
         "position": {
-          "x": 7088,
+          "x": 7472,
           "y": 496
         },
         "size": {
@@ -19974,7 +20571,7 @@
       },
       "gotPr": {
         "position": {
-          "x": 7280,
+          "x": 7664,
           "y": 496
         },
         "size": {
@@ -19985,7 +20582,7 @@
       },
       "readPr": {
         "position": {
-          "x": 7472,
+          "x": 7856,
           "y": 688
         },
         "size": {
@@ -19996,7 +20593,7 @@
       },
       "merged": {
         "position": {
-          "x": 8240,
+          "x": 8624,
           "y": 480
         },
         "size": {
@@ -20007,7 +20604,7 @@
       },
       "rejectNote": {
         "position": {
-          "x": 8048,
+          "x": 8432,
           "y": 672
         },
         "size": {
@@ -20018,7 +20615,7 @@
       },
       "closePr": {
         "position": {
-          "x": 8432,
+          "x": 8816,
           "y": 672
         },
         "size": {
@@ -20029,7 +20626,7 @@
       },
       "gotComment": {
         "position": {
-          "x": 7472,
+          "x": 7856,
           "y": 496
         },
         "size": {
@@ -20040,7 +20637,7 @@
       },
       "endTracked": {
         "position": {
-          "x": 7664,
+          "x": 8048,
           "y": 496
         },
         "size": {
@@ -20051,7 +20648,7 @@
       },
       "explain": {
         "position": {
-          "x": 8624,
+          "x": 9008,
           "y": 672
         },
         "size": {
@@ -20062,7 +20659,7 @@
       },
       "tellPerson": {
         "position": {
-          "x": 8816,
+          "x": 9200,
           "y": 672
         },
         "size": {
@@ -20073,7 +20670,7 @@
       },
       "endTold": {
         "position": {
-          "x": 9008,
+          "x": 9392,
           "y": 672
         },
         "size": {
