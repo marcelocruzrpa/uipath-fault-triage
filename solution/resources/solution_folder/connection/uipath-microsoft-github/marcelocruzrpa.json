@@ -1,0 +1,29 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "marcelocruzrpa",
+    "kind": "connection",
+    "type": "uipath-microsoft-github",
+    "apiVersion": "integrationservice.uipath.com/v1",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "files": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "connectorName": "GitHub",
+      "name": "marcelocruzrpa",
+      "description": null,
+      "authenticationType": "AuthenticateAfterDeployment",
+      "connectorVersion": "2.6.16",
+      "connectorKey": "uipath-microsoft-github",
+      "pollingInterval": 5
+    },
+    "locks": [],
+    "key": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6"
+  }
+}

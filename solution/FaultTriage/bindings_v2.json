@@ -1,0 +1,124 @@
+{
+  "version": "2.0",
+  "resources": [
+    {
+      "resource": "connection",
+      "key": "6cac6605-f52b-4b8e-bc61-3d06bc4972c9",
+      "id": "connection6cac6605-f52b-4b8e-bc61-3d06bc4972c9",
+      "value": {
+        "ConnectionId": {
+          "defaultValue": "6cac6605-f52b-4b8e-bc61-3d06bc4972c9",
+          "isExpression": false,
+          "displayName": "uipath-http-webhook connection"
+        }
+      },
+      "metadata": {
+        "ActivityName": "Receive the fault webhook",
+        "BindingsVersion": "2.2",
+        "DisplayLabel": "uipath-http-webhook connection",
+        "UseConnectionService": "true",
+        "Connector": "uipath-http-webhook"
+      }
+    },
+    {
+      "resource": "connection",
+      "key": "492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
+      "id": "connection492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
+      "value": {
+        "ConnectionId": {
+          "defaultValue": "492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
+          "isExpression": false,
+          "displayName": "uipath-uipath-http connection"
+        }
+      },
+      "metadata": {
+        "ActivityName": "Read the job's log tail",
+        "BindingsVersion": "2.2",
+        "DisplayLabel": "uipath-uipath-http connection",
+        "UseConnectionService": "true",
+        "Connector": "uipath-uipath-orchestrator"
+      }
+    },
+    {
+      "resource": "connection",
+      "key": "1b00a5d4-57c9-4791-b828-f84e61fd369f",
+      "id": "connection1b00a5d4-57c9-4791-b828-f84e61fd369f",
+      "value": {
+        "ConnectionId": {
+          "defaultValue": "1b00a5d4-57c9-4791-b828-f84e61fd369f",
+          "isExpression": false,
+          "displayName": "uipath-uipath-http connection"
+        }
+      },
+      "metadata": {
+        "ActivityName": "Ask Jev To Check the Logs",
+        "BindingsVersion": "2.2",
+        "DisplayLabel": "uipath-uipath-http connection",
+        "UseConnectionService": "true",
+        "Connector": "uipath-typesafe-typesafe"
+      }
+    },
+    {
+      "resource": "connection",
+      "key": "19aa98b4-01ea-41c3-bbe0-c2ccec27a0f8",
+      "id": "connection19aa98b4-01ea-41c3-bbe0-c2ccec27a0f8",
+      "value": {
+        "ConnectionId": {
+          "defaultValue": "19aa98b4-01ea-41c3-bbe0-c2ccec27a0f8",
+          "isExpression": false,
+          "displayName": "uipath-uipath-http connection"
+        }
+      },
+      "metadata": {
+        "ActivityName": "Ask Gemini Screen Analysis",
+        "BindingsVersion": "2.2",
+        "DisplayLabel": "uipath-uipath-http connection",
+        "UseConnectionService": "true",
+        "Connector": "uipath-uipath-http"
+      }
+    },
+    {
+      "resource": "connection",
+      "key": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
+      "id": "connection6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
+      "value": {
+        "ConnectionId": {
+          "defaultValue": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
+          "isExpression": false,
+          "displayName": "uipath-uipath-http connection"
+        }
+      },
+      "metadata": {
+        "ActivityName": "Start the fix Action",
+        "BindingsVersion": "2.2",
+        "DisplayLabel": "uipath-uipath-http connection",
+        "UseConnectionService": "true",
+        "Connector": "uipath-microsoft-github"
+      }
+    },
+    {
+      "resource": "EventTrigger",
+      "key": "6cac6605-f52b-4b8e-bc61-3d06bc4972c9_454c467c-0102-4004-8000-444e284d0102",
+      "id": "EventTrigger6cac6605-f52b-4b8e-bc61-3d06bc4972c9_454c467c-0102-4004-8000-444e284d0102",
+      "value": {
+        "ConnectionId": {
+          "defaultValue": "6cac6605-f52b-4b8e-bc61-3d06bc4972c9",
+          "isExpression": false
+        },
+        "EntryPointUniqueId": {
+          "defaultValue": "454c467c-0102-4004-8000-444e284d0102",
+          "isExpression": false
+        }
+      },
+      "metadata": {
+        "UseConnectionService": "true",
+        "Connector": "uipath-http-webhook",
+        "ActivityName": "HTTP Webhook",
+        "BindingsVersion": "2.2",
+        "ObjectName": "HTTP_WEBHOOK",
+        "Operation": "GENERIC",
+        "FilterExpression": "((contains(request_body,'job.faulted'))&&(contains(request_body,'InvoiceEntry')))"
+      }
+    }
+  ]
+}

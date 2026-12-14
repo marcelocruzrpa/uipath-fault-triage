@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "FaultTriage",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "0220f0bc-6221-4f79-bea0-11d444c26736",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "FaultTriage"
+    },
+    "locks": [],
+    "key": "88c5e59c-290e-48a8-9f7f-d7fea8bac917",
+    "files": []
+  }
+}

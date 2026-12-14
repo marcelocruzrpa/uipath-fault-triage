@@ -1,0 +1,172 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "FaultTriage",
+    "kind": "process",
+    "type": "flow",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "0220f0bc-6221-4f79-bea0-11d444c26736",
+    "isOverridable": true,
+    "dependencies": [
+      {
+        "kind": "package",
+        "name": "FaultTriage"
+      }
+    ],
+    "runtimeDependencies": [
+      {
+        "bindingType": "connection",
+        "bindingKey": "6cac6605-f52b-4b8e-bc61-3d06bc4972c9",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "6cac6605-f52b-4b8e-bc61-3d06bc4972c9",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "Receive the fault webhook",
+          "bindingsVersion": "2.2",
+          "connector": "uipath-http-webhook",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-http-webhook",
+        "resourceKey": "6cac6605-f52b-4b8e-bc61-3d06bc4972c9",
+        "resourceName": "UiPath",
+        "folderKey": "fa6e8c3a-a09b-423b-8d6d-40335ce26e70"
+      },
+      {
+        "bindingType": "connection",
+        "bindingKey": "492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "Read the job's log tail",
+          "bindingsVersion": "2.2",
+          "connector": "uipath-uipath-orchestrator",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-uipath-orchestrator",
+        "resourceKey": "492aeb15-59a0-4e5c-bc65-e5dd247be6d5",
+        "resourceName": "UiPath Orchestrator",
+        "folderKey": "fa6e8c3a-a09b-423b-8d6d-40335ce26e70"
+      },
+      {
+        "bindingType": "connection",
+        "bindingKey": "1b00a5d4-57c9-4791-b828-f84e61fd369f",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "1b00a5d4-57c9-4791-b828-f84e61fd369f",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "Ask Jev To Check the Logs",
+          "bindingsVersion": "2.2",
+          "connector": "uipath-typesafe-typesafe",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-typesafe-typesafe",
+        "resourceKey": "1b00a5d4-57c9-4791-b828-f84e61fd369f",
+        "resourceName": "TypeSafe",
+        "folderKey": "fa6e8c3a-a09b-423b-8d6d-40335ce26e70"
+      },
+      {
+        "bindingType": "connection",
+        "bindingKey": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "Start the fix Action",
+          "bindingsVersion": "2.2",
+          "connector": "uipath-microsoft-github",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-microsoft-github",
+        "resourceKey": "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6",
+        "resourceName": "marcelocruzrpa",
+        "folderKey": "fa6e8c3a-a09b-423b-8d6d-40335ce26e70"
+      },
+      {
+        "bindingType": "connection",
+        "bindingKey": "19aa98b4-01ea-41c3-bbe0-c2ccec27a0f8",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "19aa98b4-01ea-41c3-bbe0-c2ccec27a0f8",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "Ask Gemini Screen Analysis",
+          "bindingsVersion": "2.2",
+          "connector": "uipath-uipath-http",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-uipath-http",
+        "resourceKey": "19aa98b4-01ea-41c3-bbe0-c2ccec27a0f8",
+        "resourceName": "Gemini Decisions",
+        "folderKey": "fa6e8c3a-a09b-423b-8d6d-40335ce26e70"
+      },
+      {
+        "bindingType": "EventTrigger",
+        "bindingKey": "6cac6605-f52b-4b8e-bc61-3d06bc4972c9_454c467c-0102-4004-8000-444e284d0102",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "6cac6605-f52b-4b8e-bc61-3d06bc4972c9",
+            "isExpression": false
+          },
+          "entryPointUniqueId": {
+            "defaultValue": "454c467c-0102-4004-8000-444e284d0102",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "Receive the fault webhook",
+          "bindingsVersion": "2.2",
+          "connector": "uipath-http-webhook",
+          "operation": "GENERIC",
+          "objectName": "HTTP_WEBHOOK",
+          "filterExpression": "((contains(request_body,'job.faulted')))"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-http-webhook"
+      }
+    ],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "runtimeProfile": "Standard",
+      "type": "Flow",
+      "name": "FaultTriage",
+      "package": {
+        "key": "88c5e59c-290e-48a8-9f7f-d7fea8bac917"
+      },
+      "targetFrameworkValue": "Portable",
+      "retentionAction": "Delete",
+      "retentionPeriod": 30,
+      "staleRetentionAction": "Delete",
+      "staleRetentionPeriod": 180,
+      "entryPoints": "{\n  \"$schema\": \"https://cloud.uipath.com/draft/2024-12/entry-point\",\n  \"$id\": \"entry-points.json\",\n  \"entryPoints\": [\n    {\n      \"filePath\": \"content/FaultTriage.bpmn#start\",\n      \"uniqueId\": \"454c467c-0102-4004-8000-444e284d0102\",\n      \"type\": \"flow\",\n      \"input\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      },\n      \"output\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"outcome\": {\n            \"type\": \"string\",\n            \"title\": \"outcome\"\n          },\n          \"lane\": {\n            \"type\": \"string\",\n            \"title\": \"lane\"\n          },\n          \"verdicts\": {\n            \"type\": \"object\",\n            \"title\": \"verdicts\"\n          },\n          \"model\": {\n            \"type\": \"string\",\n            \"title\": \"model\"\n          },\n          \"modelReason\": {\n            \"type\": \"string\",\n            \"title\": \"modelReason\"\n          },\n          \"pullRequestUrl\": {\n            \"type\": \"string\",\n            \"title\": \"pullRequestUrl\"\n          }\n        }\n      },\n      \"displayName\": \"Receive the fault webhook\"\n    }\n  ]\n}",
+      "entryPointName": "content/FaultTriage.bpmn#start",
+      "entryPointUniqueId": "454c467c-0102-4004-8000-444e284d0102"
+    },
+    "locks": [],
+    "key": "162b7ef8-d53a-43bd-be7d-aa6ab3bd0751",
+    "files": []
+  }
+}

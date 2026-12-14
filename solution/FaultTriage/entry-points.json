@@ -1,0 +1,45 @@
+{
+  "$schema": "https://cloud.uipath.com/draft/2024-12/entry-point",
+  "$id": "entry-points.json",
+  "entryPoints": [
+    {
+      "filePath": "content/FaultTriage.bpmn#start",
+      "uniqueId": "454c467c-0102-4004-8000-444e284d0102",
+      "type": "flow",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "title": "outcome"
+          },
+          "lane": {
+            "type": "string",
+            "title": "lane"
+          },
+          "verdicts": {
+            "type": "object",
+            "title": "verdicts"
+          },
+          "model": {
+            "type": "string",
+            "title": "model"
+          },
+          "modelReason": {
+            "type": "string",
+            "title": "modelReason"
+          },
+          "pullRequestUrl": {
+            "type": "string",
+            "title": "pullRequestUrl"
+          }
+        }
+      },
+      "displayName": "Receive the fault webhook"
+    }
+  ]
+}

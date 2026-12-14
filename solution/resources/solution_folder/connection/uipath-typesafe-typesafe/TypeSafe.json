@@ -1,0 +1,29 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "TypeSafe",
+    "kind": "connection",
+    "type": "uipath-typesafe-typesafe",
+    "apiVersion": "integrationservice.uipath.com/v1",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "files": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "connectorName": "TypeSafe",
+      "name": "TypeSafe",
+      "description": null,
+      "authenticationType": "AuthenticateAfterDeployment",
+      "connectorVersion": "1.0.3",
+      "connectorKey": "uipath-typesafe-typesafe",
+      "pollingInterval": 5
+    },
+    "locks": [],
+    "key": "1b00a5d4-57c9-4791-b828-f84e61fd369f"
+  }
+}

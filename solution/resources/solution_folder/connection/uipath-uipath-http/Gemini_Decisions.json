@@ -1,0 +1,29 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Gemini Decisions",
+    "kind": "connection",
+    "type": "uipath-uipath-http",
+    "apiVersion": "integrationservice.uipath.com/v1",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "files": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "connectorName": "HTTP",
+      "name": "Gemini Decisions",
+      "description": null,
+      "authenticationType": "AuthenticateAfterDeployment",
+      "connectorVersion": "1.6.0",
+      "connectorKey": "uipath-uipath-http",
+      "pollingInterval": 5
+    },
+    "locks": [],
+    "key": "19aa98b4-01ea-41c3-bbe0-c2ccec27a0f8"
+  }
+}

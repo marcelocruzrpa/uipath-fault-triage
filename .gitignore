@@ -1,0 +1,10 @@
+# made by uip when it packs or debugs
+userProfile/
+solution/FaultTriage/FaultTriage.bpmn
+*.resolved
+.flow-sdk/
+*.zip
+*.nupkg
+dist/
+node_modules/
+__pycache__/

@@ -1,0 +1,14 @@
+{
+  "DocVersion": "1.0.0",
+  "StudioMinVersion": "2025.04.0",
+  "SolutionId": "9512fc29-a86f-4c5a-c2dc-08df554afdb1",
+  "SolutionName": "CodingAgentTriage",
+  "Projects": [
+    {
+      "Type": "Flow",
+      "ProjectRelativePath": "FaultTriage/project.uiproj",
+      "Id": "0220f0bc-6221-4f79-bea0-11d444c26736"
+    }
+  ],
+  "AutomationHubIdeaUrl": null
+}
