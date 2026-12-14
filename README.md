@@ -6,16 +6,19 @@ Decides what to do when a UiPath job fails, and sees it through.
 
 ```mermaid
 flowchart TD
-    O[Orchestrator job faults] --> F[Read the error and the logs]
-    F --> J{Jev: what is the cause?}
-    J -->|no real issue| E[End]
+    O[Orchestrator job faults] --> K{Is someone already on it?}
+    K -->|yes| E[End]
+    K -->|no| J{Jev: what is the cause?}
+    J -->|no real issue| E
     J -->|a system is down| P[Task for the platform team]
     J -->|sign-in problem| C[Task for the credential owner]
+    J -->|not sure| V[Task for the code reviewer]
     J -->|bug in the code| A[Start the fix Action on GitHub]
-    A --> R[Pull request]
-    R --> H{A person approves?}
+    A -->|an issue, or the run failed| V
+    A -->|fault already open on GitHub| E
+    A -->|pull request| H{A person approves?}
     H -->|yes| M[Merge]
-    H -->|no| N[Post the notes on the pull request]
+    H -->|no| N[Post the notes and close the pull request]
 ```
 
 - **Jev** (TypeSafe) reads the text and answers with probabilities. Fixed rules in the flow turn those into a path.
@@ -25,12 +28,19 @@ flowchart TD
 
 ## Status
 
-Version **1.0.5** is on `main` and deployed. No Orchestrator webhook points to it yet, so it has only run in tests.
+Version **1.0.6** is on `main` and deployed. No Orchestrator webhook points to it yet, so it has only run in tests.
 
-Known gaps, all closed in 1.0.6:
-- A fault that fits no path stops the flow without telling anyone. So does an Action run that ends without a pull request.
-- The same fault is handled again each time it happens.
-- Personal data is not removed before the error and logs go to GitHub.
+## How it decides
+
+1. **Check the message.** It looks the job up in Orchestrator and uses only what it finds there. A job that does not exist or did not fail ends the flow.
+2. **Is someone already on it?** A fault ends quietly when the same one already failed in the same quarter of an hour, or when a task for it is still open. Closing the task lets the next one through. Faults worded differently are compared by Jev: from 0.9 they count as the same, from 0.5 the task gets a hint.
+3. **Find the cause.** The path follows from the probabilities of Jev and, if it was asked, Gemini.
+4. **Fix a bug.** It starts the Action, follows that run for up to 12 hours and acts on [the result it reports](https://github.com/marcelocruzrpa/uipath-autofix#what-you-get).
+5. **Merge.** Only the commit that was approved. If the pull request changed or GitHub refuses, a person gets a task.
+
+**Nothing ends in silence.** When the flow cannot finish, one person gets a task that says what happened, with a link. If an owner is missing or the flow itself breaks, that is the contact in `cfgContact`.
+
+**Personal data and credentials** are removed from the text before it goes to GitHub, with the same patterns as `scripts/lib/scrub.mjs` in uipath-autofix. Change both together. This is pattern matching, so it misses things, such as a person's name. Jev and Gemini get the data as it is.
 
 ## What it needs
 
@@ -50,19 +60,29 @@ Known gaps, all closed in 1.0.6:
 
 The connections, the folder and the screenshot bucket (`cfgBucketId`) in the flow belong to one UiPath tenant. Change them to use it in another.
 
-## Change and package it
+## Change it
 
-The solution is still called `CodingAgentTriage`, the name it is deployed under. The flow's settings are its variables that start with `cfg`: the models and the thresholds.
+| Path | What |
+|---|---|
+| `source/FaultTriage.flow.ts` | The readable source of the flow, for the UiPath Maestro builder SDK |
+| `solution/` | The solution that gets deployed. `FaultTriage.flow` is built from the source |
+| `scripts/` | Build and package |
+| `tests/` | Tests of the flow's scripts, and the measurement behind the Jev thresholds |
 
 ```bash
-cp -r solution /tmp/pack      # packing writes into the folder
-uip solution pack /tmp/pack dist --name CodingAgentTriage --version 1.0.5
+scripts/build.sh                                          # source -> solution/
+node --test tests/flow.test.mjs                           # needs Node 22.18 or newer
+FAULTTRIAGE_CONTACT=<e-mail> scripts/pack.sh 1.0.6        # solution/ -> dist/
 ```
 
-- **CLI version:** `uip` 1.207.0 cannot pack this flow. 1.208.0-preview.439 can.
+- **The contact** (`cfgContact`) is a placeholder in this repo. `pack.sh` fills in the real address.
+- **CLI version:** `uip` 1.207.0 cannot pack this flow. 1.208.0-preview.439 can. The build also needs the `v1.0.5` tag, because it starts from that version.
+- **Settings** are the variables that start with `cfg`: the models and the thresholds. The thresholds were measured on one version of Jev, so [measure again](tests/jev/README.md) before you change them, a question or the version.
 - **Package from this repo, not from Studio Web.** Its designer drops the filter of the webhook trigger when it saves.
 - **Test on a copy** with new solution and project ids. `uip maestro flow debug` on the real solution overwrites the one in Studio Web.
 - **The `debug` entry point** replays a saved fault message (`faultPayload`).
+
+The solution is still called `CodingAgentTriage`, the name it is deployed under.
 
 ## Related
 

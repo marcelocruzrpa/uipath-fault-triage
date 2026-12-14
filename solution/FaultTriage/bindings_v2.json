@@ -32,7 +32,7 @@
         }
       },
       "metadata": {
-        "ActivityName": "Read the job's log tail",
+        "ActivityName": "Look up the job in Orchestrator",
         "BindingsVersion": "2.2",
         "DisplayLabel": "uipath-uipath-http connection",
         "UseConnectionService": "true",
@@ -51,7 +51,7 @@
         }
       },
       "metadata": {
-        "ActivityName": "Ask Jev To Check the Logs",
+        "ActivityName": "Ask Jev if it is about the same",
         "BindingsVersion": "2.2",
         "DisplayLabel": "uipath-uipath-http connection",
         "UseConnectionService": "true",
