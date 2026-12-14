@@ -1,0 +1,14 @@
+{
+  "displayName": "Fault Triage Config",
+  "description": "What FaultTriage needs to know about a process: one row per process and application, with its owners and its GitHub repository.",
+  "fields": [
+    {"name": "processName", "displayName": "Process name", "type": "STRING", "isRequired": true, "lengthLimit": 200, "description": "Exactly the name of the process in Orchestrator"},
+    {"name": "appName", "displayName": "Application", "type": "STRING", "isRequired": true, "lengthLimit": 200, "description": "Application name shown in the task"},
+    {"name": "appDescription", "displayName": "Application description", "type": "STRING", "isRequired": true, "lengthLimit": 1000, "description": "What Jev reads to recognise the application"},
+    {"name": "platformOwner", "displayName": "Platform owner", "type": "STRING", "lengthLimit": 320, "description": "E-mail of the user who gets the task when the application is down"},
+    {"name": "credentialsOwner", "displayName": "Credentials owner", "type": "STRING", "lengthLimit": 320, "description": "E-mail of the user who gets the task when the sign-in fails"},
+    {"name": "codeReviewer", "displayName": "Code reviewer", "type": "STRING", "lengthLimit": 320, "description": "E-mail of the user who approves a fix, and gets the unsure faults"},
+    {"name": "repo", "displayName": "GitHub repository", "type": "STRING", "lengthLimit": 200, "description": "owner/name of the project's repository"},
+    {"name": "baseBranch", "displayName": "Base branch", "type": "STRING", "lengthLimit": 200, "description": "Branch the fix starts from and is merged into. Empty means main"}
+  ]
+}

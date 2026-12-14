@@ -40,18 +40,42 @@ test('the score of the fix size cannot hide a split answer',()=>{assert.equal(rt
   assert.equal(rt(jev({fix_complexity:{score:1.2,confidence:0,probabilities:{0:0.6,1:0,2:0,3:0.4}}})).model,'opus');});
 test('a fix starts only from 0.7, as the other lanes',()=>{const c=(p)=>jev({cause:{choice:'code_defect',probabilities:{credentials:0,infrastructure:0,code_defect:p,other:1-p}}}); assert.equal(rt(c(0.69)).lane,'unsure'); assert.equal(rt(c(0.7)).lane,'code'); assert.equal(rt(jev({fix_in_code:{noul:0.59}})).lane,'unsure'); assert.equal(rt(jev({fix_in_code:{noul:0.6}})).lane,'code');});
 test('the hint opens the evidence in the task and stays out of GitHub',()=>{const r=rt(jev(),'Possibly the same problem as fault #aaaaaa (0.73).'); assert.match(r.evidence.jev,/^Possibly the same problem as fault #aaaaaa \(0\.73\)\.\nis_real 0\.9/); assert.doesNotMatch(JSON.stringify(r.dispatchBody),/Possibly/); assert.match(rt(jev()).evidence.jev,/^is_real/);});
-test('result of the Action: newest name wins, anything else is none',()=>{const r=(...n)=>F.script_runResult({findRepo:{output:{repo:'a/b'}},readArtifacts:{output:{body:{artifacts:n.map((name,i)=>({name,created_at:`2026-12-13T10:0${i}:00Z`}))}}}});
+// Choosing the row of FaultTriageConfig
+const row=(appName,o={})=>({appName,appDescription:'d',platformOwner:'plat@x',credentialsOwner:'cred@x',codeReviewer:'rev@x',repo:'a/b',baseBranch:'',...o});
+const own=(lane,pick,rows,p=0.9)=>F.script_findOwner({cfgAppPick:0.6,route:{output:{lane}},configOf:{output:{results:rows}},
+  askJev:{output:{answers:{app:{choice:pick,probabilities:{app_1:p,app_2:p}}}}},buildJev:{output:{apps:rows.map((r,i)=>({key:'app_'+(i+1),name:r.appName}))}}});
+const two=[row('Portal'),row('Robot',{platformOwner:'plat2@x',repo:'a/c',baseBranch:'dev'})];
+test('each lane takes its own owner column, from the row of the application',()=>{
+  assert.deepEqual(['infra','creds','code','unsure'].map((l)=>own(l,'app_1',two).ownerEmail),['plat@x','cred@x','rev@x','rev@x']);
+  const o=own('infra','app_2',two); assert.equal(o.app,'Robot'); assert.equal(o.ownerEmail,'plat2@x'); assert.equal(o.repo,'a/c'); assert.equal(o.baseBranch,'dev');});
+test('an empty branch means main; only owner/name is a repository',()=>{assert.equal(own('code','app_1',two).baseBranch,'main'); assert.equal(own('code','app_1',two).repoMissing,false);
+  for(const repo of ['','b','a/b/c','https://github.com/a/b','a/b ?x']) assert.equal(own('code','app_1',[row('Portal',{repo})]).repoMissing,true,repo);});
+test('no owner: application not recognised, empty cell, or the same application twice',()=>{
+  for(const o of [own('code','none_of_these',two),own('code','app_1',two,0.59)]){assert.equal(o.ownerMissing,true); assert.equal(o.matches,0); assert.equal(o.repoMissing,true);}
+  let o=own('creds','app_1',[row('Portal',{credentialsOwner:''})]); assert.equal(o.ownerMissing,true); assert.equal(o.matches,1); assert.equal(o.ownerColumn,'credentialsOwner');
+  o=own('code','app_1',[row('Portal'),row('Portal')]); assert.equal(o.ownerMissing,true); assert.equal(o.matches,2);});
+test('an unsure fault without an application goes to the reviewer only when all rows name the same one',()=>{
+  assert.equal(own('unsure','none_of_these',two).ownerEmail,'rev@x'); assert.equal(own('unsure','none_of_these',[row('Portal'),row('Robot',{codeReviewer:'other@x'})]).ownerMissing,true);
+  assert.equal(own('unsure','none_of_these',[row('Portal',{codeReviewer:''}),row('Robot',{codeReviewer:''})]).ownerMissing,true);});
+test('rows of the table: missing and blank cells are empty, a broken answer is an error',()=>{const l=(results)=>F.script_configList({configRows:{output:{results}}});
+  assert.deepEqual(l([{appName:' Portal ',appDescription:'d',codeReviewer:'  ',repo:null}]).results,[{appName:'Portal',appDescription:'d',platformOwner:'',credentialsOwner:'',codeReviewer:'',repo:'',baseBranch:''}]); assert.throws(()=>l(undefined),/FaultTriageConfig returned no list/);});
+test('result of the Action: newest name wins, anything else is none',()=>{const r=(...n)=>F.script_runResult({findOwner:{output:{repo:'a/b'}},readArtifacts:{output:{body:{artifacts:n.map((name,i)=>({name,created_at:`2026-12-13T10:0${i}:00Z`}))}}}});
   assert.deepEqual(r('triage','result-issue-18'),{kind:'issue',number:18,url:'https://github.com/a/b/issues/18'}); assert.equal(r('result-comment-7','result-pr-25').kind,'pr'); assert.equal(r('triage','result-pr-x').kind,'none'); assert.equal(r().kind,'none');});
 test('reject: notes are cleaned, empty notes are said',()=>{const b=(n)=>JSON.parse(F.script_rejectNote({mergeApproval:{output:{mergenotes:n}}}).body).body; assert.equal(b(''),'Rejected without notes.'); assert.equal(b(undefined),'Rejected without notes.'); assert.equal(b('ask jo@example.com, job '+K),'Rejected:\n\nask [EMAIL], job '+K);});
-const base={cfgContact:'me@x',fault:{output:{processName:'P',jobKey:K,error:'E'}},compare:{output:{title:'P, E (#abc123)'}},findOwner:{output:{ownerEmail:'rev@x',app:'A',matches:1}},route:{output:{lane:'code',evidence:{logTail:'l'},verdicts:{}}},runEnded:true,pr:{}};
+const base={cfgContact:'me@x',fault:{output:{processName:'P',jobKey:K,error:'E'}},compare:{output:{title:'P, E (#abc123)'}},findOwner:{output:{ownerEmail:'rev@x',app:'A',matches:1,ownerMissing:false,repo:'a/b',repoMissing:false}},route:{output:{lane:'code',evidence:{logTail:'l'},verdicts:{}}},runEnded:true,pr:{}};
 const ex=(x)=>F.script_explain({...base,...x});
 test('explain: each ending names the right person, reason and link',()=>{
   const url='https://github.com/a/b/issues/18'; let e=ex({runResult:{output:{kind:'issue',number:18,url}}}); assert.equal(e.to,'rev@x'); assert.equal(e.link,url); assert.equal(e.title,'Read the diagnosis: P, E (#abc123)');
   assert.match(ex({runResult:{output:{kind:'merged',number:12,url}}}).title,/^Fixed, but the fault is back/);
   e=ex({dispatch:{output:{body:{html_url:'https://run'}}},runResult:{output:{kind:'none'}}}); assert.equal(e.link,'https://run'); assert.match(e.what,/failed, was stopped/);
   assert.match(ex({runEnded:false,runResult:{output:{kind:'none'}}}).what,/12 hours/);
-  e=ex({findRepo:{output:{repoMissing:true}}}); assert.equal(e.to,'me@x'); assert.match(e.title,/^Add the repository/);
-  e=ex({findOwner:{output:{ownerMissing:true,matches:0,team:'Platform',app:''}}}); assert.equal(e.to,'me@x'); assert.match(e.what,/0 owners/);
+  const noRepo={ownerEmail:'rev@x',app:'A',matches:1,ownerMissing:false,repo:'',repoMissing:true};
+  e=ex({findOwner:{output:noRepo}}); assert.equal(e.to,'me@x'); assert.match(e.title,/^Add the repository/); assert.match(e.what,/has no repository for process P, application A/);
+  assert.match(ex({findOwner:{output:{...noRepo,repo:'https://github.com/a/b'}}}).what,/"https:\/\/github\.com\/a\/b"/);
+  assert.match(ex({findOwner:{output:noRepo},route:{output:{lane:'unsure',evidence:{},verdicts:{}}}}).title,/^Decide what to do/);
+  e=ex({findOwner:{output:{ownerMissing:true,matches:0,ownerColumn:'platformOwner',app:'',repoMissing:true}}}); assert.equal(e.to,'me@x'); assert.match(e.title,/^Add the owner/); assert.match(e.what,/not clear which application of process P failed/);
+  assert.match(ex({findOwner:{output:{ownerMissing:true,matches:2,ownerColumn:'codeReviewer',app:'A',repoMissing:true}}}).what,/has 2 rows for process P, application A\. It needs exactly one\./);
+  e=ex({findOwner:{output:{ownerMissing:true,matches:1,ownerColumn:'codeReviewer',app:'A',repoMissing:true}}}); assert.match(e.title,/^Add the owner/); assert.match(e.what,/has no codeReviewer for process P, application A/);
   assert.match(ex({route:{output:{lane:'unsure',evidence:{},verdicts:{}}}}).title,/^Decide what to do/);
   e=ex({pr:{number:25,url:'u'},merge:{error:true,output:{status:409,message:'Received failure from vendor system',detail:'HTTP Status: 409 - Head branch was modified'}},runResult:{output:{kind:'pr',number:25}}}); assert.match(e.title,/^Not merged/); assert.match(e.what,/409 · Head branch was modified/); assert.equal(e.to,'rev@x');
   e=F.script_explain({cfgContact:'me@x',pr:{},readEvent:{output:{jobKey:K,processName:''}},fault:{error:{message:'Orchestrator did not return the job (502)'}}}); assert.equal(e.to,'me@x'); assert.match(e.title,/^FaultTriage stopped: unknown process/); assert.match(e.what,/502/);

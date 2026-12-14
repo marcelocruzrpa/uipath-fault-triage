@@ -1,1 +1,0 @@
-{"addFields":[{"name":"workflowFile","displayName":"Workflow file","type":"STRING","lengthLimit":200,"description":"GitHub Action file FaultTriage starts for a code fix, for example fix-on-dispatch.yml"},{"name":"baseBranch","displayName":"Base branch","type":"STRING","lengthLimit":200,"description":"Branch the Action runs on and the fix is merged into, for example main"}]}

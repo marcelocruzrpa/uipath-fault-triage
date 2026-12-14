@@ -31,7 +31,7 @@ flowchart TD
 
 ## Status
 
-Version **1.0.6** is on `main` and deployed. No Orchestrator webhook points to it yet, so it has only run in tests.
+Version **1.0.7** is on `main` and deployed. No Orchestrator webhook points to it yet, so it has only run in tests.
 
 ## How it decides
 
@@ -49,15 +49,22 @@ Version **1.0.6** is on `main` and deployed. No Orchestrator webhook points to i
 
 **Connections** in Integration Service: HTTP Webhook, UiPath Orchestrator, GitHub, TypeSafe, and an HTTP connection for Gemini Decision 1.
 
-**Two Data Fabric tables**, with one or more rows for each process:
+**One Data Fabric table**, `FaultTriageConfig`, with a row for each application that a process uses:
 
-| Table | What it says | Files in `data-fabric/` |
-|---|---|---|
-| `SolutionTeamAssignee` | Who gets the task, per process, application and team (`Platform`, `Credentials`, `Code review`) | `SolutionTeamAssignee.json` has the fields, `.rows.json` the rows |
-| `TriageProcess` | Which repo, workflow and branch to use for a code fix | `.addFields.json` has the two fields added for this flow, `.row.json` an example row |
+| Column | What it says |
+|---|---|
+| `processName` | The process, exactly as it is called in Orchestrator |
+| `appName`, `appDescription` | The application. Jev reads the description to recognise it |
+| `platformOwner` | Who gets the task when the application is down |
+| `credentialsOwner` | Who gets the task when the sign-in fails |
+| `codeReviewer` | Who approves a fix, and who gets the unsure faults |
+| `repo` | The GitHub repository of the project, as `owner/name` |
+| `baseBranch` | The branch to fix. Empty means `main` |
 
-- A process without rows in `SolutionTeamAssignee` is ignored.
-- The e-mail addresses in the example rows are placeholders.
+- A process without rows is ignored.
+- Add a row for the robot's own work too, such as reading files and calculating. Otherwise a fault there has no application, and so no owner.
+- An empty owner or repository doesn't stop a fault in silence: the contact gets a task that says what to add.
+- `data-fabric/` has the table's definition and the example rows. The e-mail addresses in them are placeholders.
 
 **A project repo** that calls the fix Action. [How to set one up](https://github.com/marcelocruzrpa/uipath-autofix/blob/main/docs/SETUP.md).
 
@@ -75,12 +82,12 @@ The connections, the folder and the screenshot bucket (`cfgBucketId`) in the flo
 ```bash
 scripts/build.sh                                          # source -> solution/
 node --test tests/flow.test.mjs                           # needs Node 22.18 or newer
-FAULTTRIAGE_CONTACT=<e-mail> scripts/pack.sh 1.0.6        # solution/ -> dist/
+FAULTTRIAGE_CONTACT=<e-mail> scripts/pack.sh 1.0.7        # solution/ -> dist/
 ```
 
 - **The contact** (`cfgContact`) is a placeholder in this repo. `pack.sh` fills in the real address.
 - **CLI version:** `uip` 1.207.0 cannot pack this flow. 1.208.0-preview.439 can. The build also needs the `v1.0.5` tag, because it starts from that version.
-- **Settings** are the variables that start with `cfg`: the models and the thresholds. The thresholds were measured on one version of Jev, so [measure again](tests/jev/README.md) before you change them, a question or the version.
+- **Settings** are the variables that start with `cfg`: the models, the thresholds and the name of the Action's workflow file. The thresholds were measured on one version of Jev, so [measure again](tests/jev/README.md) before you change them, a question or the version.
 - **Package from this repo, not from Studio Web.** Its designer drops the filter of the webhook trigger when it saves.
 - **Test on a copy** with new solution and project ids. `uip maestro flow debug` on the real solution overwrites the one in Studio Web.
 - **The `debug` entry point** replays a saved fault message (`faultPayload`).
