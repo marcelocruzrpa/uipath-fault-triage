@@ -4,7 +4,7 @@ const {cases,pairs}=JSON.parse(readFileSync('cases.json','utf8')); const runs=[1
 const base={cfgUiStep:0.5,cfgTextEnough:0.5,cfgCredScreen:0.6,cfgCredCause:0.7,cfgInfraScreen:0.6,cfgInfraCause:0.7,cfgCodeScreen:0.5,cfgSimpleMaxInvestigate:0.5,cfgSimpleModel:'sonnet',cfgComplexModel:'opus',cfgSimpleTurns:15,cfgComplexTurns:40};
 const go=(a,neu)=>{const p=a.cause.probabilities,top=Math.max(p.credentials,p.infrastructure,p.code_defect);
  if(a.is_real.noul<0.3&&(!neu||top<0.5)) return 'closed';
- const r=F.script_route({...base,cfgCodeCause:neu?0.7:0.6,cfgCodeFix:neu?0.6:0.7,cfgSimpleMaxBig:0.3,findShot:{output:{found:false}},fault:{output:{processName:'P',processKey:'P',jobKey:'k',error:'E'}},buildJev:{output:{logTail:''}},askJev:{output:{answers:a}},handled:{output:{hint:''}}});
+ const r=F.script_route({...base,cfgCodeCause:neu?0.7:0.6,cfgCodeFix:neu?0.6:0.7,cfgSimpleMaxBig:0.3,check:{output:{fault:{processName:'P',processKey:'P',jobKey:'k',error:'E'}}},askText:{output:{answers:a,shot:{found:false},logTail:''}},onIt:{output:{hint:''}}});
  const model=r.lane!=='code'?'':neu?r.model:(a.fix_complexity.score<=1.2&&a.needs_investigation.noul<0.5?'sonnet':'opus'); return r.lane+(model?' '+model:'');};
 const T={old:{},new:{}}; const add=(t,k)=>t[k]=(t[k]||0)+1;
 cases.forEach(([name,act,lane],i)=>{const o=runs.map(r=>go(r[i].answers,false)),n=runs.map(r=>go(r[i].answers,true));
