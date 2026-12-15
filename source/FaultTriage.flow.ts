@@ -3,7 +3,7 @@
 // in the README. A sub-flow sees only its inputs. When a step in it fails, the sub-flow fails with the
 // error of that step, so one error exit covers them all. An output must not have the name of a step in
 // the same sub-flow: the End then returns null.
-import { connector, dataFabricRead, delay, flow, hitl, http, input, js, onEvent, out, script, subflow, types, v, type FlowVars } from "@uipath/maestro-builder-sdk";
+import { at, connector, dataFabricRead, delay, flow, hitl, http, input, js, onEvent, out, script, subflow, types, v, type FlowVars } from "@uipath/maestro-builder-sdk";
 import { DEFS } from "./definitions.ts";
 
 const FOLDER = "fa6e8c3a-a09b-423b-8d6d-40335ce26e70";
@@ -88,6 +88,7 @@ const reviewFlow = flow("reviewFix").name("Review the pull request")
   ], { version: "1.9", label: "Review the fix pull request" })
   .return({ result: js`$vars.closePr?.output ? "rejected" : $vars.merge?.output?.body?.merged === true ? "merged" : "not_merged"`, answer: js`($vars.merge?.output || {})` }, { name: "endReview", version: "1.0", label: "End: merged, rejected or refused by GitHub" });
 
+const place = (column: number, row = 0) => at(256 + 192 * column, 144 + 160 * row);
 const NOTHING = { lane: js`""`, verdicts: js`({})`, model: js`""`, modelReason: js`""`, pullRequestUrl: js`""` };
 const DECIDED = { lane: out("route", "lane"), verdicts: out("route", "verdicts"), model: out("route", "model"), modelReason: out("route", "modelReason"), pullRequestUrl: out("waitForFix", "url") };
 
@@ -124,7 +125,7 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .step("config", subflow(configFlow, { processName: out("check", "fault.processName") }), { label: "Read the setup of the process" })
   .stepToRef("error", "explain")
   .branch("notOurs", js`$vars.check.output.known !== true || $vars.config.output.rows.length === 0`, (t) => t
-    .return({ ...NOTHING, outcome: js`$vars.check.output.known === true ? "not_mapped" : "refused"` }, { name: "endNotOurs", version: "1.0", label: "End: no such failed job, or process not in FaultTriageConfig" }), (e) => e, { version: "1.4", label: "No such failed job, or process not mapped?" })
+    .return({ ...NOTHING, outcome: js`$vars.check.output.known === true ? "not_mapped" : "refused"` }, { name: "endNotOurs", version: "1.0", label: "End: unknown job or process" }), (e) => e, { version: "1.4", label: "Unknown job or process?" })
   .step("onIt", subflow(onItFlow, { fault: out("check", "fault"), sameFault: v("cfgSameFault"), maybeSame: v("cfgMaybeSame"), jevModel: v("cfgJevModel") }), { label: "Is someone already on it?" })
   .stepToRef("error", "explain")
   .branch("isHandled", js`$vars.onIt.output.quiet === true`, (t) => t
@@ -135,7 +136,7 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
     .return({ ...NOTHING, outcome: js`"closed"`, lane: js`"closed"`, verdicts: js`({ jev: $vars.askText.output.answers, gemini: "not asked: Jev reads no real issue" })` }, { name: "endClosed", version: "1.0", label: "End: no real issue, closed" }), (e) => e, { version: "1.4", label: "Jev reads no real issue?" })
   .branch("needScreen", js`$vars.askText.output.shot.found === true && $vars.askText.output.answers.ui_step.noul >= $vars.cfgUiStep && $vars.askText.output.answers.text_enough.noul < $vars.cfgTextEnough`, (t) => t
     .step("askScreen", subflow(askScreenFlow, { folderId: out("check", "fault.folderId"), shot: out("askText", "shot"), geminiModel: v("cfgGeminiModel") }), { label: "Gemini looks at the screenshot" })
-    .stepToRef("error", "explain"), (e) => e, { version: "1.4", label: "Screen failure with a screenshot?" })
+    .stepToRef("error", "explain"), (e) => e, { version: "1.4", label: "Look at the screenshot?" })
   .step("route", script(script_route, { returns: { lane: "string", model: "string", maxTurns: "number", modelReason: "string", verdicts: "object", evidence: "object", dispatchBody: "object" } }), { version: "1.1", label: "Pick the fix lane and Claude model" })
   .stepToRef("error", "explain")
   .step("findOwner", script(script_findOwner, { returns: { app: "string", appProbability: "number", ownerColumn: "string", ownerEmail: "string", matches: "number", ownerMissing: "boolean", repo: "string", baseBranch: "string", repoMissing: "boolean" } }), { version: "1.1", label: "Find the owner and the repository" })
@@ -152,8 +153,8 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
         .branch("reviewed", js`$vars.reviewFix.output.result !== "not_merged"`, (t2) => t2
           .return({ ...DECIDED, outcome: out("reviewFix", "result") }, { name: "endReviewed", version: "1.0", label: "End: merged, or rejected and closed" }), (n) => n.stepToRef("explain"), { version: "1.4", label: "Merged or rejected?" }) },
       { value: "comment", label: "Comment", body: (c) => c
-        .return({ ...DECIDED, outcome: js`"already_tracked"` }, { name: "endTracked", version: "1.0", label: "End: GitHub already has an open thread" }) },
-    ], (d) => d, { version: "1.4", label: "What did the fix Action do?" }), (n) => n, { version: "1.4", label: "Bug in the code, with an owner and a repository?" })
+        .return({ ...DECIDED, outcome: js`"already_tracked"` }, { name: "endTracked", version: "1.0", label: "End: already open on GitHub" }) },
+    ], (d) => d, { version: "1.4", label: "What did the fix Action do?" }), (n) => n, { version: "1.4", label: "Can the code be fixed?" })
   .step("explain", script(script_explain, { returns: { to: "string", title: "string", what: "string", link: "string", process: "string", application: "string", jobKey: "string", jobError: "string", logTail: "string", jev: "string", screen: "string", screenshot: "string", reasons: "string", lane: "string", verdicts: "object", pullRequestUrl: "string" } }), { version: "1.1", label: "Say what happened and who can act" })
   .step("tellPerson", hitl({ variant: "quick-form", title: "=js:$vars.explain.output.title", priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: "=js:$vars.explain.output.to" } }, fields: [
     { id: "what", label: "What happened", type: "string", direction: "input", value: out("explain", "what"), controlType: "textarea" },
@@ -169,6 +170,13 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
     { id: "reasons", label: "Why this lane", type: "string", direction: "input", value: out("explain", "reasons"), controlType: "textarea" },
     { id: "personnote", label: "Note", type: "string", direction: "output", controlType: "textarea", description: "What you did outside the flow." }], outcomes: ["Done"] }), { version: "1.9", label: "Tell the person who can act" })
   .return({ ...NOTHING, outcome: js`"handed_to_person"`, lane: out("explain", "lane"), verdicts: out("explain", "verdicts"), pullRequestUrl: out("explain", "pullRequestUrl") }, { name: "endTold", version: "1.0", label: "End: handed to a person" })
+  // A new step needs a place here too. The main line is one row, quiet endings are above it, the way to a person below it.
+  .layout({ nodes: {
+    start: place(0), check: place(1), config: place(2), notOurs: place(3), onIt: place(4), isHandled: place(5), askText: place(6), closeIt: place(7), needScreen: place(8), askScreen: place(9),
+    route: place(10), findOwner: place(11), canFix: place(12), dispatch: place(13), waitForFix: place(14), byResult: place(15), reviewFix: place(16), reviewed: place(17), endReviewed: place(18),
+    endNotOurs: place(4, -1), endHandled: place(6, -1), endClosed: place(8, -1), endTracked: place(16, -1),
+    explain: place(18, 2), tellPerson: place(19, 2), endTold: place(20, 2),
+  } })
   .build();
 
 function script_readEvent($vars: FlowVars) {

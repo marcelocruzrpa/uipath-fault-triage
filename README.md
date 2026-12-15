@@ -41,7 +41,9 @@ Version **1.0.7** is on `main` and deployed. No Orchestrator webhook points to i
 4. **Fix a bug.** It starts the Action, follows that run for up to 12 hours and acts on [the result it reports](https://github.com/marcelocruzrpa/uipath-autofix#what-you-get).
 5. **Merge.** Only the commit that was approved. If the pull request changed or GitHub refuses, a person gets a task.
 
-**Nothing ends in silence.** When the flow cannot finish, one person gets a task that says what happened, with a link. If an owner is missing or the flow itself breaks, that is the contact in `cfgContact`.
+On the canvas, each step is one or two sub-flows. The decisions between them are on the main flow, so it can be read from left to right.
+
+**Nothing ends in silence.** Whatever needs a person becomes one task that says what happened, with a link. If an owner is missing or the flow itself breaks, that is the contact in `cfgContact`.
 
 **Personal data and credentials** are removed from the text before it goes to GitHub, with the same patterns as `scripts/lib/scrub.mjs` in uipath-autofix. Change both together. This is pattern matching, so it misses things, such as a person's name. Jev and Gemini Decision 1 get the data as it is.
 
@@ -85,6 +87,7 @@ The connections and their folder in the flow belong to one UiPath tenant. Change
 | Path | What |
 |---|---|
 | `source/FaultTriage.flow.ts` | The readable source of the flow, for the UiPath Maestro builder SDK |
+| `source/definitions.ts` | The versions of the UiPath nodes that the flow uses. Not edited by hand |
 | `solution/` | The solution that gets deployed. `FaultTriage.flow` is built from the source |
 | `scripts/` | Build and package |
 | `tests/` | Tests of the flow's scripts, and the measurement behind the Jev thresholds |
@@ -96,11 +99,11 @@ FAULTTRIAGE_CONTACT=<e-mail> scripts/pack.sh 1.0.7        # solution/ -> dist/
 ```
 
 - **The contact** (`cfgContact`) is a placeholder in this repo. `pack.sh` fills in the real address.
-- **CLI version:** `uip` 1.207.0 cannot pack this flow. 1.208.0-preview.439 can. The build also needs the `v1.0.5` tag, because it starts from that version.
+- **CLI version:** `uip` 1.207.0 cannot pack this flow. 1.208.0-preview.439 can.
 - **Settings** are the variables that start with `cfg`: the models, the thresholds and the name of the Action's workflow file. The thresholds were measured on one version of Jev, so [measure again](tests/jev/README.md) before you change them, a question or the version.
 - **Package from this repo, not from Studio Web.** Its designer drops the filter of the webhook trigger when it saves.
 - **Test on a copy** with new solution and project ids. `uip maestro flow debug` on the real solution overwrites the one in Studio Web.
-- **The `debug` entry point** replays a saved fault message (`faultPayload`).
+- **The webhook is the only start**, and `uip` can't send it a message. In the copy, replace the `.trigger(...)` line with `.input({ request_body: types.string })` and pass the message of a job that really failed.
 
 The solution is still called `CodingAgentTriage`, the name it is deployed under.
 

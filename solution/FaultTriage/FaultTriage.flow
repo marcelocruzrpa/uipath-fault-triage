@@ -17,10 +17,7 @@
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 256,
-          "y": 144
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Receive the fault webhook",
@@ -139,10 +136,7 @@
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 448,
-          "y": 144
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Check the message",
@@ -215,17 +209,14 @@
       "ui": {
         "position": {
           "x": 640,
-          "y": 16
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 640,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Read the setup of the process",
@@ -298,20 +289,17 @@
       "ui": {
         "position": {
           "x": 832,
-          "y": 0
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 832,
-          "y": 0
-        }
+        "placeholder": false
       },
       "display": {
-        "label": "No such failed job, or process not mapped?",
+        "label": "Unknown job or process?",
         "icon": "trending-up-down"
       },
       "model": {
@@ -331,20 +319,17 @@
       "ui": {
         "position": {
           "x": 1024,
-          "y": -176
+          "y": -16
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 1024,
-          "y": -176
-        }
+        "placeholder": false
       },
       "display": {
-        "label": "End: no such failed job, or process not in FaultTriageConfig",
+        "label": "End: unknown job or process",
         "icon": "circle-check"
       },
       "model": {
@@ -661,17 +646,14 @@
       "ui": {
         "position": {
           "x": 1024,
-          "y": 16
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 1024,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Is someone already on it?",
@@ -759,17 +741,14 @@
       "ui": {
         "position": {
           "x": 1216,
-          "y": 0
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 1216,
-          "y": 0
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Already being handled?",
@@ -792,17 +771,14 @@
       "ui": {
         "position": {
           "x": 1408,
-          "y": -176
+          "y": -16
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 1408,
-          "y": -176
-        }
+        "placeholder": false
       },
       "display": {
         "label": "End: already being handled",
@@ -1122,17 +1098,14 @@
       "ui": {
         "position": {
           "x": 1408,
-          "y": 16
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 1408,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Jev reads the error and the log",
@@ -1215,17 +1188,14 @@
       "ui": {
         "position": {
           "x": 1600,
-          "y": 0
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 1600,
-          "y": 0
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Jev reads no real issue?",
@@ -1248,17 +1218,14 @@
       "ui": {
         "position": {
           "x": 1792,
-          "y": -176
+          "y": -16
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 1792,
-          "y": -176
-        }
+        "placeholder": false
       },
       "display": {
         "label": "End: no real issue, closed",
@@ -1578,20 +1545,17 @@
       "ui": {
         "position": {
           "x": 1792,
-          "y": 16
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 1792,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
-        "label": "Screen failure with a screenshot?",
+        "label": "Look at the screenshot?",
         "icon": "trending-up-down"
       },
       "model": {
@@ -1611,17 +1575,14 @@
       "ui": {
         "position": {
           "x": 1984,
-          "y": 0
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 1984,
-          "y": 0
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Gemini looks at the screenshot",
@@ -1703,18 +1664,15 @@
       "typeVersion": "1.1",
       "ui": {
         "position": {
-          "x": 2192,
-          "y": 16
+          "x": 2176,
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 2192,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Pick the fix lane and Claude model",
@@ -1805,18 +1763,15 @@
       "typeVersion": "1.1",
       "ui": {
         "position": {
-          "x": 2384,
-          "y": 16
+          "x": 2368,
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 2384,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Find the owner and the repository",
@@ -1913,21 +1868,18 @@
       "typeVersion": "1.4",
       "ui": {
         "position": {
-          "x": 2576,
-          "y": 16
+          "x": 2560,
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 2576,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
-        "label": "Bug in the code, with an owner and a repository?",
+        "label": "Can the code be fixed?",
         "icon": "trending-up-down"
       },
       "model": {
@@ -1946,18 +1898,15 @@
       "typeVersion": "2.7",
       "ui": {
         "position": {
-          "x": 2768,
-          "y": 16
+          "x": 2752,
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 2768,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Start the fix Action",
@@ -2498,18 +2447,15 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 2960,
-          "y": 16
+          "x": 2944,
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 2960,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Wait for the fix Action",
@@ -2586,18 +2532,15 @@
       "typeVersion": "1.4",
       "ui": {
         "position": {
-          "x": 3152,
-          "y": 16
+          "x": 3136,
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 3152,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
         "label": "What did the fix Action do?",
@@ -2628,18 +2571,15 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 3344,
-          "y": -176
+          "x": 3328,
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 3344,
-          "y": -176
-        }
+        "placeholder": false
       },
       "display": {
         "label": "A person reviews the pull request",
@@ -2741,18 +2681,15 @@
       "typeVersion": "1.4",
       "ui": {
         "position": {
-          "x": 3536,
-          "y": -16
+          "x": 3520,
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 3536,
-          "y": -16
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Merged or rejected?",
@@ -2774,18 +2711,15 @@
       "typeVersion": "1.0",
       "ui": {
         "position": {
-          "x": 3728,
-          "y": -32
+          "x": 3712,
+          "y": 144
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 3728,
-          "y": -32
-        }
+        "placeholder": false
       },
       "display": {
         "label": "End: merged, or rejected and closed",
@@ -3104,21 +3038,18 @@
       "typeVersion": "1.0",
       "ui": {
         "position": {
-          "x": 3344,
-          "y": 16
+          "x": 3328,
+          "y": -16
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 3344,
-          "y": 16
-        }
+        "placeholder": false
       },
       "display": {
-        "label": "End: GitHub already has an open thread",
+        "label": "End: already open on GitHub",
         "icon": "circle-check"
       },
       "model": {
@@ -3434,18 +3365,15 @@
       "typeVersion": "1.1",
       "ui": {
         "position": {
-          "x": 3728,
-          "y": 160
+          "x": 3712,
+          "y": 464
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 3728,
-          "y": 160
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Say what happened and who can act",
@@ -3562,18 +3490,15 @@
       "typeVersion": "1.9",
       "ui": {
         "position": {
-          "x": 3920,
-          "y": 160
+          "x": 3904,
+          "y": 464
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 3920,
-          "y": 160
-        }
+        "placeholder": false
       },
       "display": {
         "label": "Tell the person who can act",
@@ -3745,18 +3670,15 @@
       "typeVersion": "1.0",
       "ui": {
         "position": {
-          "x": 4112,
-          "y": 176
+          "x": 4096,
+          "y": 464
         },
         "size": {
           "width": 96,
           "height": 96
         },
         "collapsed": false,
-        "placeholder": {
-          "x": 4112,
-          "y": 176
-        }
+        "placeholder": false
       },
       "display": {
         "label": "End: handed to a person",
