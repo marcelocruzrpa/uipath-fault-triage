@@ -424,9 +424,12 @@ function script_handled($vars: FlowVars) {
 function script_findShot($vars: FlowVars) {
   // A robot that works on a screen takes a screenshot when it fails, puts it in a storage bucket and
   // logs where: "Failure screenshot uploaded to bucket <bucket> as <path>". The newest line counts.
+  // The path must contain the job key, so that a log line cannot point to the picture of another job.
   // No such line means no screenshot, and then Gemini is not asked.
+  const jobKey = $vars.start.output.fault.jobKey.toLowerCase();
   const line = /^Failure screenshot uploaded to bucket (.+?) as (.+\.(png|jpe?g))\s*$/i;
-  const hits = $vars.getLogs.output.body.value.map((r: any) => line.exec(String(r.Message))).filter((m: any) => m !== null);
+  const hits = $vars.getLogs.output.body.value.map((r: any) => line.exec(String(r.Message)))
+    .filter((m: any) => m !== null && m[2].toLowerCase().includes(jobKey) && !m[2].split(/[\\/]/).includes(".."));
   const bucket = hits.length > 0 ? hits[0][1].trim() : "";
   const path = hits.length > 0 ? hits[0][2].trim() : "";
   return {
@@ -597,7 +600,7 @@ function script_route($vars: FlowVars) {
     + "; fix_in_code " + r2(j.fixInCode) + "; fix_complexity " + r2(j.complexity) + "; needs_investigation " + r2(j.investigate);
   const screenText = asked
     ? "login_or_password_expired " + r2(g.login_or_password_expired) + ", error_page " + r2(g.error_page) + ", app_normal " + r2(g.app_normal)
-    : (!onScreen ? "not asked: ui_step " : shot.found ? "screenshot could not be opened: ui_step " : "no screenshot in the robot log: ui_step ") + r2(j.uiStep) + ", text_enough " + r2(j.textEnough);
+    : (!onScreen ? "not asked: ui_step " : shot.found ? "screenshot could not be opened: ui_step " : "no screenshot of this job in the robot log: ui_step ") + r2(j.uiStep) + ", text_enough " + r2(j.textEnough);
 
   const logTail         = $vars.askText.output.logTail;
   return {
@@ -615,7 +618,7 @@ function script_route($vars: FlowVars) {
       jev: ($vars.onIt.output.hint ? $vars.onIt.output.hint + "\n" : "") + jevText,
       screen: screenText,
       reasons: "Lane " + lane + ": " + why + (modelReason ? ". Model " + modelReason : ""),
-      screenshot: asked ? $vars.askScreen?.output?.link : shot.found ? shot.path + " in bucket " + shot.bucket : "none in the robot log",
+      screenshot: asked ? $vars.askScreen?.output?.link : shot.found ? shot.path + " in bucket " + shot.bucket : "none of this job in the robot log",
     },
     // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.
     dispatchBody: {

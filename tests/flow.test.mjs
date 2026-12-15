@@ -44,24 +44,27 @@ test('a fix starts only from 0.7, as the other lanes',()=>{const c=(p)=>jev({cau
 test('the hint opens the evidence in the task and stays out of GitHub',()=>{const r=rt(jev(),'Possibly the same problem as fault #aaaaaa (0.73).'); assert.match(r.evidence.jev,/^Possibly the same problem as fault #aaaaaa \(0\.73\)\.\nis_real 0\.9/); assert.doesNotMatch(JSON.stringify(r.dispatchBody),/Possibly/); assert.match(rt(jev()).evidence.jev,/^is_real/);});
 // The screenshot: its place comes from the robot's log
 const LINE='Failure screenshot uploaded to bucket CodingAgentTriage as '+K+'.png';
-const shot=(...messages)=>F.script_findShot({getLogs:{output:{body:{value:messages.map((Message)=>({Level:'Info',Message}))}}}});
+const shot=(...messages)=>F.script_findShot({start:{output:{fault:{jobKey:K}}},getLogs:{output:{body:{value:messages.map((Message)=>({Level:'Info',Message}))}}}});
 test('the bucket and the path of the screenshot come from the log, the newest line first',()=>{
   const s=shot('InvoiceEntry execution ended',LINE,'Invoice entry failed: x'); assert.equal(s.found,true); assert.equal(s.bucket,'CodingAgentTriage'); assert.equal(s.path,K+'.png'); assert.equal(s.mimeType,'image/png');
   assert.equal(decodeURIComponent(s.bucketFilter),"Name eq 'CodingAgentTriage'");
-  assert.equal(shot(LINE.replace(K,'retry-2'),LINE.replace(K,'retry-1')).path,'retry-2.png');});
-test('any bucket name, folder and picture type survives the address',()=>{const s=shot("Failure screenshot uploaded to bucket O'Neil & Co as 2026/a b&c#1.JPG"); assert.equal(s.bucket,"O'Neil & Co"); assert.equal(s.mimeType,'image/jpeg');
-  assert.equal(decodeURIComponent(s.bucketFilter),"Name eq 'O''Neil & Co'"); assert.equal(decodeURIComponent(s.pathQuery),'2026/a b&c#1.JPG'); assert.doesNotMatch(s.bucketFilter+s.pathQuery,/[&#\s]/);});
+  assert.equal(shot(LINE.replace(K,K+'/retry-2'),LINE.replace(K,K+'/retry-1')).path,K+'/retry-2.png');});
+test('a screenshot counts only with the key of this job in its path',()=>{const other='99999999-2222-4333-8444-555555555555';
+  for(const path of ['latest',other,K+'/../'+other,'..\\'+K]) assert.equal(shot(LINE.replace(K,path)).found,false,path);
+  assert.equal(shot(LINE.replace(K,other),LINE).path,K+'.png'); assert.equal(shot(LINE.replace(K,K.toUpperCase())).found,true); assert.equal(shot(LINE.replace(K,'2026/InvoiceEntry_'+K+'_1')).found,true);});
+test('any bucket name, folder and picture type survives the address',()=>{const s=shot("Failure screenshot uploaded to bucket O'Neil & Co as 2026/a b&c#"+K+".JPG"); assert.equal(s.bucket,"O'Neil & Co"); assert.equal(s.mimeType,'image/jpeg');
+  assert.equal(decodeURIComponent(s.bucketFilter),"Name eq 'O''Neil & Co'"); assert.equal(decodeURIComponent(s.pathQuery),'2026/a b&c#'+K+'.JPG'); assert.doesNotMatch(s.bucketFilter+s.pathQuery,/[&#\s]/);});
 test('no screenshot: another message, the words inside other text, another file type, no log',()=>{
   for(const m of ['Invoice 12 confirmed by the portal','Note: '+LINE,LINE.replace('.png','.mp4'),LINE+' and more','']) assert.equal(shot(m).found,false,m); assert.equal(shot().found,false);});
 test('the log has up to 100 lines, Jev and the people read the newest 20',()=>{const value=Array.from({length:100},(_,i)=>({Level:'Info',Message:'line '+i})); value[60].Message=LINE;
   const b=F.script_buildJev({start:{output:{fault:{processName:'P',error:'E'},rows:[]}},getLogs:{output:{body:{value}}}}).logTail.split('\n'); assert.equal(b.length,20); assert.equal(b[0],'[Info] line 19'); assert.equal(b[19],'[Info] line 0');
-  assert.equal(F.script_findShot({getLogs:{output:{body:{value}}}}).found,true);});
+  assert.equal(F.script_findShot({start:{output:{fault:{jobKey:K}}},getLogs:{output:{body:{value}}}}).found,true);});
 test('Gemini counts only for a failure on a screen with a screenshot that opens',()=>{
   const onScreen=jev({ui_step:{noul:0.9},text_enough:{noul:0.2}}), shot={found:true,bucket:'B',path:'x.png'};
   const screen={asked:true,link:'https://shot',answers:{screen_state:{probabilities:{app_normal:0.02,login_or_password_expired:0.95,error_page:0.02,other:0.01}}}};
   let r=rt(onScreen,'',{shot,screen}); assert.equal(r.lane,'creds'); assert.equal(r.evidence.screenshot,'https://shot'); assert.ok(r.verdicts.gemini);
   r=rt(jev(),'',{shot}); assert.equal(r.lane,'code'); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'x.png in bucket B'); assert.match(r.evidence.screen,/^not asked/);
-  r=rt(onScreen); assert.equal(r.lane,'code'); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'none in the robot log'); assert.match(r.evidence.screen,/^no screenshot in the robot log/);
+  r=rt(onScreen); assert.equal(r.lane,'code'); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'none of this job in the robot log'); assert.match(r.evidence.screen,/^no screenshot of this job in the robot log/);
   r=rt(onScreen,'',{shot,screen:{asked:false,link:'',answers:{}}}); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'x.png in bucket B'); assert.match(r.evidence.screen,/^screenshot could not be opened/);});
 test('Gemini gets the link and the type of the screenshot',()=>{const b=JSON.parse(F.script_buildGemini({start:{output:{geminiModel:'g',shot:{mimeType:'image/jpeg'}}},getShotLink:{output:{body:{Uri:'https://shot'}}}}).requestBody);
   assert.equal(b.model,'g'); assert.deepEqual(b.input[1],{type:'image',uri:'https://shot',mime_type:'image/jpeg'});});

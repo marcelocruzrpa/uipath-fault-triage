@@ -71,10 +71,11 @@ On the canvas, each step is one or two sub-flows. The decisions between them are
 **A screenshot from UI automations.** When the robot fails on a screen, it uploads a screenshot to a storage bucket in the folder of the job and then logs where it is:
 
 ```text
-Failure screenshot uploaded to bucket <bucket> as <path>.png
+Failure screenshot uploaded to bucket <bucket> as <job key>.png
 ```
 
 - The flow takes the bucket and the path from this line, so every process can use its own. A path can have folders, and `.jpg` works too.
+- The path has to contain the key of the failed job. Otherwise the line is ignored, so that it can't point to the picture of another job.
 - The message has to start with these words and be one of the last 100 lines of the log. With several screenshots, the newest counts.
 - Without this line Gemini Decision 1 is not asked, and the text decides alone.
 
