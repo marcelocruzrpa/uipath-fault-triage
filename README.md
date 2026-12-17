@@ -161,3 +161,7 @@ The solution is called `UiPathFaultTriage`, the flow in it `FaultTriage`. Versio
 |---|---|
 | **uipath-fault-triage** (this repo) | The Maestro flow: decides what to do with a fault, starts the fix and asks for approval |
 | [uipath-autofix](https://github.com/marcelocruzrpa/uipath-autofix) | The GitHub Action: finds the cause and opens a pull request with the fix |
+
+## License
+
+[MIT](LICENSE)
