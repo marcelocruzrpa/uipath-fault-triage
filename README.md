@@ -48,7 +48,7 @@ On the canvas, each step is one or two sub-flows, with a note above it that says
 
 **It only ends without a task** when the job is unknown, did not fail or is in a folder that the flow may not see, when the process has no rows in the table, when someone is already on it, or when Jev reads no real issue.
 
-**Personal data, and known keys and tokens,** are removed from the text before it goes to GitHub, with the same patterns as `scripts/lib/scrub.mjs` in uipath-autofix. Change both together. This is pattern matching, so it misses things, such as a person's name. Passwords are not recognised: a robot must not log them. Jev and Gemini Decision 1 get the data as it is.
+**Robots must not log personal data, keys or passwords.** The flow sends the error and the log as they are to Jev and to GitHub, where everyone who can read the project repo sees them in the run log. If a robot logs such data, fix the automation: it is in Orchestrator's logs too. Gemini Decision 1 gets the screenshot as it is. The notes of a person who rejects a fix are posted as written.
 
 ## What it needs
 

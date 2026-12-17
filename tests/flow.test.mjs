@@ -134,7 +134,7 @@ test('only an open task for this fault, or for the same thread on GitHub, means 
   assert.equal(s('Approve the fix #7: P, E (#zzzzzz)'),true); assert.equal(s('Approve the fix #70: P, E (#zzzzzz)','Approve the fix #17: P, x #7: y (#zzzzzz)','Decide what to do: P, Row #7: bad (#zzzzzz)'),false);
   assert.equal(s('Approve the fix #7: P2, E (#zzzzzz)','Read the diagnosis #7: Re P, E (#zzzzzz)'),false); // another process, whose #7 is in another repository
   assert.equal(F.script_sameTask({start:{output:{title:'',process:'P',thread:7}},readTasksAgain:{output:{body:{value:[{Title:'x'}]}}}}).found,false);});
-test('reject: notes are cleaned, empty notes are said',()=>{const b=(n)=>JSON.parse(F.script_rejectNote({mergeApproval:{output:{mergenotes:n}}}).body).body; assert.equal(b(''),'Rejected without notes.'); assert.equal(b(undefined),'Rejected without notes.'); assert.equal(b('ask jo@example.com, job '+K),'Rejected:\n\nask [EMAIL], job '+K);});
+test('reject: the notes go out as written, empty notes are said',()=>{const b=(n)=>JSON.parse(F.script_rejectNote({mergeApproval:{output:{mergenotes:n}}}).body).body; assert.equal(b(''),'Rejected without notes.'); assert.equal(b(undefined),'Rejected without notes.'); assert.equal(b('ask jo@example.com, job '+K),'Rejected:\n\nask jo@example.com, job '+K);});
 const base={cfgContact:'me@x',check:{output:{known:true,fault:{processName:'P',jobKey:K,error:'E'}}},onIt:{output:{title:'P, E (#abc123)'}},askText:{output:{logTail:'l'}},
   findOwner:{output:{ownerEmail:'rev@x',app:'A',matches:1,ownerMissing:false,repo:'a/b',repoMissing:false}},route:{output:{lane:'code',evidence:{screenshot:'s'},verdicts:{}}}};
 const ex=(x)=>F.script_explain({...base,...x});

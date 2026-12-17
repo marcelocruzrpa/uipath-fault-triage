@@ -704,35 +704,18 @@ function script_route($vars: FlowVars) {
       screenshot: asked ? $vars.askScreen?.output?.link + "\nThe link works for 24 hours. The file is " + file + "." : file || "none of this job in the robot log",
     },
     // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.
+    // GitHub prints them in the run log as they are: robots must not log personal data or secrets.
     dispatchBody: {
       job_key: ev.jobKey,
       process_key: ev.processKey,
       decided_action: "fix",
       decided_model: model,
-      info: clean(ev.error).slice(0, 20000),
-      log_tail: clean(logTail).slice(-4000),
+      info: ev.error.slice(0, 20000),
+      log_tail: logTail.slice(-4000),
       triage_notes: "Jev: " + jevText + "\nScreen (Gemini): " + screenText + "\nModel: " + modelReason,
       pr_branch: "fix/" + ev.jobKey,
     },
   };
-
-  // No personal data, keys or tokens go to GitHub, where every input is printed in the run log.
-  // The same patterns as scripts/lib/scrub.mjs in uipath-autofix. GUIDs are job and trace keys: kept.
-  function clean(text: string): string {
-    const guids: string[] = [];
-    return String(text)
-      .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, "[REDACTED_JWT]")
-      .replace(/\bsk-ant-[A-Za-z0-9_-]{10,}/g, "[REDACTED_ANTHROPIC_KEY]")
-      .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[REDACTED_GITHUB_TOKEN]")
-      .replace(/\b(UIPATH_CLIENT_SECRET|UIPATH_ACCESS_TOKEN|UIPATH_REFRESH_TOKEN|TYPESAFE_API_KEY|ANTHROPIC_API_KEY)\s*[=:]\s*\S+/g, "$1=[REDACTED]")
-      .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, (g) => "\u0001G" + (guids.push(g) - 1) + "\u0001")
-      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[EMAIL]")
-      .replace(/\b\d{3}-\d{2}-\d{4}\b/g, "[NATIONAL-ID]")
-      .replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g, "[IBAN]")
-      .replace(/\b\d(?:[ -]?\d){12,18}\b/g, "[CARD]")
-      .replace(/\+\d[\d ().-]{7,14}\d/g, "[PHONE]")
-      .replace(/\u0001G(\d+)\u0001/g, (_, i) => guids[Number(i)] || "");
-  }
 }
 
 function script_findOwner($vars: FlowVars) {
@@ -796,22 +779,5 @@ function script_sameTask($vars: FlowVars) {
 
 function script_rejectNote($vars: FlowVars) {
   const notes = String($vars.mergeApproval.output.mergenotes || "").trim();
-  return { body: JSON.stringify({ body: notes === "" ? "Rejected without notes." : "Rejected:\n\n" + clean(notes) }) };
-  // No personal data, keys or tokens go to GitHub, where every input is printed in the run log.
-  // The same patterns as scripts/lib/scrub.mjs in uipath-autofix. GUIDs are job and trace keys: kept.
-  function clean(text: string): string {
-    const guids: string[] = [];
-    return String(text)
-      .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, "[REDACTED_JWT]")
-      .replace(/\bsk-ant-[A-Za-z0-9_-]{10,}/g, "[REDACTED_ANTHROPIC_KEY]")
-      .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "[REDACTED_GITHUB_TOKEN]")
-      .replace(/\b(UIPATH_CLIENT_SECRET|UIPATH_ACCESS_TOKEN|UIPATH_REFRESH_TOKEN|TYPESAFE_API_KEY|ANTHROPIC_API_KEY)\s*[=:]\s*\S+/g, "$1=[REDACTED]")
-      .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, (g) => "\u0001G" + (guids.push(g) - 1) + "\u0001")
-      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[EMAIL]")
-      .replace(/\b\d{3}-\d{2}-\d{4}\b/g, "[NATIONAL-ID]")
-      .replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g, "[IBAN]")
-      .replace(/\b\d(?:[ -]?\d){12,18}\b/g, "[CARD]")
-      .replace(/\+\d[\d ().-]{7,14}\d/g, "[PHONE]")
-      .replace(/\u0001G(\d+)\u0001/g, (_, i) => guids[Number(i)] || "");
-  }
+  return { body: JSON.stringify({ body: notes === "" ? "Rejected without notes." : "Rejected:\n\n" + notes }) };
 }
