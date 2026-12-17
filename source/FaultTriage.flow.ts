@@ -138,8 +138,6 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .var("cfgCodeScreen", types.number, 0.5)
   .var("cfgSimpleMaxBig", types.number, 0.3)
   .var("cfgSimpleMaxInvestigate", types.number, 0.5)
-  .var("cfgSimpleTurns", types.number, 15)
-  .var("cfgComplexTurns", types.number, 40)
   .var("cfgContact", types.string, "owner@example.com")
   .var("cfgWorkflowFile", types.string, "uipath-autofix.yml")
   .var("cfgSameFault", types.number, 0.9)
@@ -163,7 +161,7 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .branch("needScreen", js`$vars.askText.output.shot.found === true && $vars.askText.output.answers?.ui_step?.noul >= $vars.cfgUiStep && $vars.askText.output.answers?.text_enough?.noul < $vars.cfgTextEnough`, (t) => t
     .step("askScreen", subflow(askScreenFlow, { folderId: out("check", "fault.folderId"), shot: out("askText", "shot"), geminiModel: v("cfgGeminiModel") }), { label: "Gemini looks at the screenshot" })
     .stepToRef("error", "explain"), (e) => e, { version: "1.4", label: "Look at the screenshot?" })
-  .step("route", script(script_route, { returns: { lane: "string", model: "string", maxTurns: "number", modelReason: "string", verdicts: "object", evidence: "object", dispatchBody: "object" } }), { version: "1.1", label: "Pick the fix lane and Claude model" })
+  .step("route", script(script_route, { returns: { lane: "string", model: "string", modelReason: "string", verdicts: "object", evidence: "object", dispatchBody: "object" } }), { version: "1.1", label: "Pick the fix lane and Claude model" })
   .stepToRef("error", "explain")
   .step("findOwner", script(script_findOwner, { returns: { app: "string", appProbability: "number", ownerColumn: "string", ownerEmail: "string", matches: "number", ownerMissing: "boolean", repo: "string", baseBranch: "string", repoMissing: "boolean" } }), { version: "1.1", label: "Find the owner and the repository" })
   .stepToRef("error", "explain")
@@ -674,12 +672,10 @@ function script_route($vars: FlowVars) {
 
   // Claude model (code lane only).
   let model = "";
-  let maxTurns = 0;
   let modelReason = "";
   if (lane === "code") {
     const simple = j.bigChange < $vars.cfgSimpleMaxBig && j.investigate < $vars.cfgSimpleMaxInvestigate;
     model = simple ? $vars.cfgSimpleModel : $vars.cfgComplexModel;
-    maxTurns = simple ? $vars.cfgSimpleTurns : $vars.cfgComplexTurns;
     modelReason = model + ": complexity " + r2(j.complexity) + ", chance of a larger change " + r2(j.bigChange) + ", needs investigation " + r2(j.investigate);
   }
 
@@ -694,7 +690,6 @@ function script_route($vars: FlowVars) {
   return {
     lane: lane,
     model: model,
-    maxTurns: maxTurns,
     modelReason: modelReason,
     verdicts: { jev: a, gemini: asked ? gem : null, laneReason: why },
     evidence: {

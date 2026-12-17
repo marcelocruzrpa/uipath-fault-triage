@@ -567,26 +567,6 @@
           },
           "var": "cfgSimpleMaxInvestigate"
         },
-        "cfgSimpleTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgSimpleTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgSimpleTurns"
-        },
-        "cfgComplexTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgComplexTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgComplexTurns"
-        },
         "cfgContact": {
           "type": "string",
           "description": "",
@@ -1019,26 +999,6 @@
           },
           "var": "cfgSimpleMaxInvestigate"
         },
-        "cfgSimpleTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgSimpleTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgSimpleTurns"
-        },
-        "cfgComplexTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgComplexTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgComplexTurns"
-        },
         "cfgContact": {
           "type": "string",
           "description": "",
@@ -1466,26 +1426,6 @@
           },
           "var": "cfgSimpleMaxInvestigate"
         },
-        "cfgSimpleTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgSimpleTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgSimpleTurns"
-        },
-        "cfgComplexTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgComplexTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgComplexTurns"
-        },
         "cfgContact": {
           "type": "string",
           "description": "",
@@ -1694,9 +1634,6 @@
             "model": {
               "type": "string"
             },
-            "maxTurns": {
-              "type": "number"
-            },
             "modelReason": {
               "type": "string"
             },
@@ -1753,7 +1690,7 @@
         }
       },
       "inputs": {
-        "script": "\n  const ev = $vars.check.output.fault;\n  const a      = $vars.askText.output.answers;\n  // Asked when the screen gate (needScreen) let Gemini run and the screenshot could be opened. A\n  // missing screenshot is not an error: the lane then follows from the text alone.\n  const shot = $vars.askText.output.shot;\n  const onScreen = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;\n  const asked = $vars.askScreen?.output?.asked === true;\n  const gem = $vars.askScreen?.output?.answers || {};\n  const r2 = (x        ) => Math.round(x * 100) / 100;\n  const file = shot.found ? shot.path + \" in bucket \" + shot.bucket : \"\";\n\n  const j = {\n    isReal: a.is_real.noul,\n    uiStep: a.ui_step.noul,\n    textEnough: a.text_enough.noul,\n    credentials: a.cause.probabilities.credentials,\n    infrastructure: a.cause.probabilities.infrastructure,\n    codeDefect: a.cause.probabilities.code_defect,\n    fixInCode: a.fix_in_code.noul,\n    complexity: a.fix_complexity.score,\n    // The chance that the fix is more than a small change. The score alone can hide a split answer.\n    bigChange: a.fix_complexity.probabilities[\"2\"] + a.fix_complexity.probabilities[\"3\"],\n    investigate: a.needs_investigation.noul,\n  };\n  const g      = asked ? gem.screen_state.probabilities : {};\n\n  // Lane: first match wins, screen evidence first. Gemini not asked is by design, not a failure.\n  let lane = \"unsure\";\n  let why = \"no rule matched\";\n  if (asked && g.login_or_password_expired >= $vars.cfgCredScreen) {\n    lane = \"creds\"; why = \"Gemini login_or_password_expired \" + r2(g.login_or_password_expired) + \" >= \" + $vars.cfgCredScreen;\n  } else if (asked && g.error_page >= $vars.cfgInfraScreen) {\n    lane = \"infra\"; why = \"Gemini error_page \" + r2(g.error_page) + \" >= \" + $vars.cfgInfraScreen;\n  } else if (j.credentials >= $vars.cfgCredCause) {\n    lane = \"creds\"; why = \"Jev credentials \" + r2(j.credentials) + \" >= \" + $vars.cfgCredCause;\n  } else if (j.infrastructure >= $vars.cfgInfraCause) {\n    lane = \"infra\"; why = \"Jev infrastructure \" + r2(j.infrastructure) + \" >= \" + $vars.cfgInfraCause;\n  } else if (j.codeDefect >= $vars.cfgCodeCause && j.fixInCode >= $vars.cfgCodeFix && (!asked || g.app_normal >= $vars.cfgCodeScreen)) {\n    lane = \"code\";\n    why = \"Jev code_defect \" + r2(j.codeDefect) + \", fix_in_code \" + r2(j.fixInCode)\n      + (asked ? \", Gemini app_normal \" + r2(g.app_normal) : \", Gemini not asked\");\n  }\n\n  // Claude model (code lane only).\n  let model = \"\";\n  let maxTurns = 0;\n  let modelReason = \"\";\n  if (lane === \"code\") {\n    const simple = j.bigChange < $vars.cfgSimpleMaxBig && j.investigate < $vars.cfgSimpleMaxInvestigate;\n    model = simple ? $vars.cfgSimpleModel : $vars.cfgComplexModel;\n    maxTurns = simple ? $vars.cfgSimpleTurns : $vars.cfgComplexTurns;\n    modelReason = model + \": complexity \" + r2(j.complexity) + \", chance of a larger change \" + r2(j.bigChange) + \", needs investigation \" + r2(j.investigate);\n  }\n\n  const jevText = \"is_real \" + r2(j.isReal) + \"; ui_step \" + r2(j.uiStep) + \"; text_enough \" + r2(j.textEnough)\n    + \"; cause: credentials \" + r2(j.credentials) + \", infrastructure \" + r2(j.infrastructure) + \", code_defect \" + r2(j.codeDefect)\n    + \"; fix_in_code \" + r2(j.fixInCode) + \"; fix_complexity \" + r2(j.complexity) + \"; needs_investigation \" + r2(j.investigate);\n  const screenText = asked\n    ? \"login_or_password_expired \" + r2(g.login_or_password_expired) + \", error_page \" + r2(g.error_page) + \", app_normal \" + r2(g.app_normal)\n    : (!onScreen ? \"not asked: ui_step \" : shot.found ? \"screenshot could not be opened: ui_step \" : \"no screenshot of this job in the robot log: ui_step \") + r2(j.uiStep) + \", text_enough \" + r2(j.textEnough);\n\n  const logTail         = $vars.askText.output.logTail;\n  return {\n    lane: lane,\n    model: model,\n    maxTurns: maxTurns,\n    modelReason: modelReason,\n    verdicts: { jev: a, gemini: asked ? gem : null, laneReason: why },\n    evidence: {\n      process: ev.place || ev.processName,\n      jobKey: ev.jobKey,\n      error: ev.error,\n      logTail: logTail,\n      // First what matters to the person: this may be a fault that is already being handled.\n      jev: ($vars.onIt.output.hint ? $vars.onIt.output.hint + \"\\n\" : \"\") + jevText,\n      screen: screenText,\n      reasons: \"Lane \" + lane + \": \" + why + (modelReason ? \". Model \" + modelReason : \"\"),\n      screenshot: asked ? $vars.askScreen?.output?.link + \"\\nThe link works for 24 hours. The file is \" + file + \".\" : file || \"none of this job in the robot log\",\n    },\n    // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.\n    dispatchBody: {\n      job_key: ev.jobKey,\n      process_key: ev.processKey,\n      decided_action: \"fix\",\n      decided_model: model,\n      info: clean(ev.error).slice(0, 20000),\n      log_tail: clean(logTail).slice(-4000),\n      triage_notes: \"Jev: \" + jevText + \"\\nScreen (Gemini): \" + screenText + \"\\nModel: \" + modelReason,\n      pr_branch: \"fix/\" + ev.jobKey,\n    },\n  };\n\n  // No personal data, keys or tokens go to GitHub, where every input is printed in the run log.\n  // The same patterns as scripts/lib/scrub.mjs in uipath-autofix. GUIDs are job and trace keys: kept.\n  function clean(text        )         {\n    const guids           = [];\n    return String(text)\n      .replace(/\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}/g, \"[REDACTED_JWT]\")\n      .replace(/\\bsk-ant-[A-Za-z0-9_-]{10,}/g, \"[REDACTED_ANTHROPIC_KEY]\")\n      .replace(/\\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, \"[REDACTED_GITHUB_TOKEN]\")\n      .replace(/\\b(UIPATH_CLIENT_SECRET|UIPATH_ACCESS_TOKEN|UIPATH_REFRESH_TOKEN|TYPESAFE_API_KEY|ANTHROPIC_API_KEY)\\s*[=:]\\s*\\S+/g, \"$1=[REDACTED]\")\n      .replace(/\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b/gi, (g) => \"\\u0001G\" + (guids.push(g) - 1) + \"\\u0001\")\n      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[EMAIL]\")\n      .replace(/\\b\\d{3}-\\d{2}-\\d{4}\\b/g, \"[NATIONAL-ID]\")\n      .replace(/\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b/g, \"[IBAN]\")\n      .replace(/\\b\\d(?:[ -]?\\d){12,18}\\b/g, \"[CARD]\")\n      .replace(/\\+\\d[\\d ().-]{7,14}\\d/g, \"[PHONE]\")\n      .replace(/\\u0001G(\\d+)\\u0001/g, (_, i) => guids[Number(i)] || \"\");\n  }\n",
+        "script": "\n  const ev = $vars.check.output.fault;\n  const a      = $vars.askText.output.answers;\n  // Asked when the screen gate (needScreen) let Gemini run and the screenshot could be opened. A\n  // missing screenshot is not an error: the lane then follows from the text alone.\n  const shot = $vars.askText.output.shot;\n  const onScreen = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;\n  const asked = $vars.askScreen?.output?.asked === true;\n  const gem = $vars.askScreen?.output?.answers || {};\n  const r2 = (x        ) => Math.round(x * 100) / 100;\n  const file = shot.found ? shot.path + \" in bucket \" + shot.bucket : \"\";\n\n  const j = {\n    isReal: a.is_real.noul,\n    uiStep: a.ui_step.noul,\n    textEnough: a.text_enough.noul,\n    credentials: a.cause.probabilities.credentials,\n    infrastructure: a.cause.probabilities.infrastructure,\n    codeDefect: a.cause.probabilities.code_defect,\n    fixInCode: a.fix_in_code.noul,\n    complexity: a.fix_complexity.score,\n    // The chance that the fix is more than a small change. The score alone can hide a split answer.\n    bigChange: a.fix_complexity.probabilities[\"2\"] + a.fix_complexity.probabilities[\"3\"],\n    investigate: a.needs_investigation.noul,\n  };\n  const g      = asked ? gem.screen_state.probabilities : {};\n\n  // Lane: first match wins, screen evidence first. Gemini not asked is by design, not a failure.\n  let lane = \"unsure\";\n  let why = \"no rule matched\";\n  if (asked && g.login_or_password_expired >= $vars.cfgCredScreen) {\n    lane = \"creds\"; why = \"Gemini login_or_password_expired \" + r2(g.login_or_password_expired) + \" >= \" + $vars.cfgCredScreen;\n  } else if (asked && g.error_page >= $vars.cfgInfraScreen) {\n    lane = \"infra\"; why = \"Gemini error_page \" + r2(g.error_page) + \" >= \" + $vars.cfgInfraScreen;\n  } else if (j.credentials >= $vars.cfgCredCause) {\n    lane = \"creds\"; why = \"Jev credentials \" + r2(j.credentials) + \" >= \" + $vars.cfgCredCause;\n  } else if (j.infrastructure >= $vars.cfgInfraCause) {\n    lane = \"infra\"; why = \"Jev infrastructure \" + r2(j.infrastructure) + \" >= \" + $vars.cfgInfraCause;\n  } else if (j.codeDefect >= $vars.cfgCodeCause && j.fixInCode >= $vars.cfgCodeFix && (!asked || g.app_normal >= $vars.cfgCodeScreen)) {\n    lane = \"code\";\n    why = \"Jev code_defect \" + r2(j.codeDefect) + \", fix_in_code \" + r2(j.fixInCode)\n      + (asked ? \", Gemini app_normal \" + r2(g.app_normal) : \", Gemini not asked\");\n  }\n\n  // Claude model (code lane only).\n  let model = \"\";\n  let modelReason = \"\";\n  if (lane === \"code\") {\n    const simple = j.bigChange < $vars.cfgSimpleMaxBig && j.investigate < $vars.cfgSimpleMaxInvestigate;\n    model = simple ? $vars.cfgSimpleModel : $vars.cfgComplexModel;\n    modelReason = model + \": complexity \" + r2(j.complexity) + \", chance of a larger change \" + r2(j.bigChange) + \", needs investigation \" + r2(j.investigate);\n  }\n\n  const jevText = \"is_real \" + r2(j.isReal) + \"; ui_step \" + r2(j.uiStep) + \"; text_enough \" + r2(j.textEnough)\n    + \"; cause: credentials \" + r2(j.credentials) + \", infrastructure \" + r2(j.infrastructure) + \", code_defect \" + r2(j.codeDefect)\n    + \"; fix_in_code \" + r2(j.fixInCode) + \"; fix_complexity \" + r2(j.complexity) + \"; needs_investigation \" + r2(j.investigate);\n  const screenText = asked\n    ? \"login_or_password_expired \" + r2(g.login_or_password_expired) + \", error_page \" + r2(g.error_page) + \", app_normal \" + r2(g.app_normal)\n    : (!onScreen ? \"not asked: ui_step \" : shot.found ? \"screenshot could not be opened: ui_step \" : \"no screenshot of this job in the robot log: ui_step \") + r2(j.uiStep) + \", text_enough \" + r2(j.textEnough);\n\n  const logTail         = $vars.askText.output.logTail;\n  return {\n    lane: lane,\n    model: model,\n    modelReason: modelReason,\n    verdicts: { jev: a, gemini: asked ? gem : null, laneReason: why },\n    evidence: {\n      process: ev.place || ev.processName,\n      jobKey: ev.jobKey,\n      error: ev.error,\n      logTail: logTail,\n      // First what matters to the person: this may be a fault that is already being handled.\n      jev: ($vars.onIt.output.hint ? $vars.onIt.output.hint + \"\\n\" : \"\") + jevText,\n      screen: screenText,\n      reasons: \"Lane \" + lane + \": \" + why + (modelReason ? \". Model \" + modelReason : \"\"),\n      screenshot: asked ? $vars.askScreen?.output?.link + \"\\nThe link works for 24 hours. The file is \" + file + \".\" : file || \"none of this job in the robot log\",\n    },\n    // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.\n    dispatchBody: {\n      job_key: ev.jobKey,\n      process_key: ev.processKey,\n      decided_action: \"fix\",\n      decided_model: model,\n      info: clean(ev.error).slice(0, 20000),\n      log_tail: clean(logTail).slice(-4000),\n      triage_notes: \"Jev: \" + jevText + \"\\nScreen (Gemini): \" + screenText + \"\\nModel: \" + modelReason,\n      pr_branch: \"fix/\" + ev.jobKey,\n    },\n  };\n\n  // No personal data, keys or tokens go to GitHub, where every input is printed in the run log.\n  // The same patterns as scripts/lib/scrub.mjs in uipath-autofix. GUIDs are job and trace keys: kept.\n  function clean(text        )         {\n    const guids           = [];\n    return String(text)\n      .replace(/\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}/g, \"[REDACTED_JWT]\")\n      .replace(/\\bsk-ant-[A-Za-z0-9_-]{10,}/g, \"[REDACTED_ANTHROPIC_KEY]\")\n      .replace(/\\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, \"[REDACTED_GITHUB_TOKEN]\")\n      .replace(/\\b(UIPATH_CLIENT_SECRET|UIPATH_ACCESS_TOKEN|UIPATH_REFRESH_TOKEN|TYPESAFE_API_KEY|ANTHROPIC_API_KEY)\\s*[=:]\\s*\\S+/g, \"$1=[REDACTED]\")\n      .replace(/\\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\b/gi, (g) => \"\\u0001G\" + (guids.push(g) - 1) + \"\\u0001\")\n      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[EMAIL]\")\n      .replace(/\\b\\d{3}-\\d{2}-\\d{4}\\b/g, \"[NATIONAL-ID]\")\n      .replace(/\\b[A-Z]{2}\\d{2}[A-Z0-9]{11,30}\\b/g, \"[IBAN]\")\n      .replace(/\\b\\d(?:[ -]?\\d){12,18}\\b/g, \"[CARD]\")\n      .replace(/\\+\\d[\\d ().-]{7,14}\\d/g, \"[PHONE]\")\n      .replace(/\\u0001G(\\d+)\\u0001/g, (_, i) => guids[Number(i)] || \"\");\n  }\n",
         "errorHandlingEnabled": true
       }
     },
@@ -2960,26 +2897,6 @@
           },
           "var": "cfgSimpleMaxInvestigate"
         },
-        "cfgSimpleTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgSimpleTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgSimpleTurns"
-        },
-        "cfgComplexTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgComplexTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgComplexTurns"
-        },
         "cfgContact": {
           "type": "string",
           "description": "",
@@ -3411,26 +3328,6 @@
             "fieldType": "number"
           },
           "var": "cfgSimpleMaxInvestigate"
-        },
-        "cfgSimpleTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgSimpleTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgSimpleTurns"
-        },
-        "cfgComplexTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgComplexTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgComplexTurns"
         },
         "cfgContact": {
           "type": "string",
@@ -4043,26 +3940,6 @@
             "fieldType": "number"
           },
           "var": "cfgSimpleMaxInvestigate"
-        },
-        "cfgSimpleTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgSimpleTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgSimpleTurns"
-        },
-        "cfgComplexTurns": {
-          "type": "number",
-          "description": "",
-          "source": {
-            "type": "jsExpression",
-            "expression": "$vars.cfgComplexTurns",
-            "fieldType": "number"
-          },
-          "var": "cfgComplexTurns"
         },
         "cfgContact": {
           "type": "string",
@@ -7304,20 +7181,6 @@
         "defaultValue": 0.5
       },
       {
-        "id": "cfgSimpleTurns",
-        "name": "cfgSimpleTurns",
-        "direction": "inout",
-        "type": "number",
-        "defaultValue": 15
-      },
-      {
-        "id": "cfgComplexTurns",
-        "name": "cfgComplexTurns",
-        "direction": "inout",
-        "type": "number",
-        "defaultValue": 40
-      },
-      {
         "id": "cfgContact",
         "name": "cfgContact",
         "direction": "inout",
@@ -7675,24 +7538,6 @@
         }
       },
       {
-        "id": "endNotOurs.cfgSimpleTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endNotOurs",
-          "outputId": "cfgSimpleTurns"
-        }
-      },
-      {
-        "id": "endNotOurs.cfgComplexTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endNotOurs",
-          "outputId": "cfgComplexTurns"
-        }
-      },
-      {
         "id": "endNotOurs.cfgContact",
         "type": "string",
         "description": "",
@@ -7997,24 +7842,6 @@
         }
       },
       {
-        "id": "endHandled.cfgSimpleTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endHandled",
-          "outputId": "cfgSimpleTurns"
-        }
-      },
-      {
-        "id": "endHandled.cfgComplexTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endHandled",
-          "outputId": "cfgComplexTurns"
-        }
-      },
-      {
         "id": "endHandled.cfgContact",
         "type": "string",
         "description": "",
@@ -8316,24 +8143,6 @@
         "binding": {
           "nodeId": "endClosed",
           "outputId": "cfgSimpleMaxInvestigate"
-        }
-      },
-      {
-        "id": "endClosed.cfgSimpleTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endClosed",
-          "outputId": "cfgSimpleTurns"
-        }
-      },
-      {
-        "id": "endClosed.cfgComplexTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endClosed",
-          "outputId": "cfgComplexTurns"
         }
       },
       {
@@ -8917,24 +8726,6 @@
         }
       },
       {
-        "id": "endReviewed.cfgSimpleTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endReviewed",
-          "outputId": "cfgSimpleTurns"
-        }
-      },
-      {
-        "id": "endReviewed.cfgComplexTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endReviewed",
-          "outputId": "cfgComplexTurns"
-        }
-      },
-      {
         "id": "endReviewed.cfgContact",
         "type": "string",
         "description": "",
@@ -9236,24 +9027,6 @@
         "binding": {
           "nodeId": "endTracked",
           "outputId": "cfgSimpleMaxInvestigate"
-        }
-      },
-      {
-        "id": "endTracked.cfgSimpleTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endTracked",
-          "outputId": "cfgSimpleTurns"
-        }
-      },
-      {
-        "id": "endTracked.cfgComplexTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endTracked",
-          "outputId": "cfgComplexTurns"
         }
       },
       {
@@ -9576,24 +9349,6 @@
         "binding": {
           "nodeId": "endTold",
           "outputId": "cfgSimpleMaxInvestigate"
-        }
-      },
-      {
-        "id": "endTold.cfgSimpleTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endTold",
-          "outputId": "cfgSimpleTurns"
-        }
-      },
-      {
-        "id": "endTold.cfgComplexTurns",
-        "type": "number",
-        "description": "",
-        "binding": {
-          "nodeId": "endTold",
-          "outputId": "cfgComplexTurns"
         }
       },
       {

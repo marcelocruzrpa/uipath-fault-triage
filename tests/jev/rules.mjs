@@ -1,7 +1,7 @@
 // old and new rules on the recorded answers, with the flow's own scripts (as when there is no screenshot)
 import {readFileSync} from 'node:fs'; import {F} from '../functions.mjs';
 const {cases,pairs}=JSON.parse(readFileSync('cases.json','utf8')); const runs=[1,2].map(i=>JSON.parse(readFileSync(`answers${i}.json`,'utf8')));
-const base={cfgUiStep:0.5,cfgTextEnough:0.5,cfgCredScreen:0.6,cfgCredCause:0.7,cfgInfraScreen:0.6,cfgInfraCause:0.7,cfgCodeScreen:0.5,cfgSimpleMaxInvestigate:0.5,cfgSimpleModel:'sonnet',cfgComplexModel:'opus',cfgSimpleTurns:15,cfgComplexTurns:40};
+const base={cfgUiStep:0.5,cfgTextEnough:0.5,cfgCredScreen:0.6,cfgCredCause:0.7,cfgInfraScreen:0.6,cfgInfraCause:0.7,cfgCodeScreen:0.5,cfgSimpleMaxInvestigate:0.5,cfgSimpleModel:'sonnet',cfgComplexModel:'opus'};
 const go=(a,neu)=>{const p=a.cause.probabilities,top=Math.max(p.credentials,p.infrastructure,p.code_defect);
  if(a.is_real.noul<0.3&&(!neu||top<0.5)) return 'closed';
  const r=F.script_route({...base,cfgCodeCause:neu?0.7:0.6,cfgCodeFix:neu?0.6:0.7,cfgSimpleMaxBig:0.3,check:{output:{fault:{processName:'P',processKey:'P',jobKey:'k',error:'E'}}},askText:{output:{answers:a,shot:{found:false},logTail:''}},onIt:{output:{hint:''}}});
