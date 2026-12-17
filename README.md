@@ -32,7 +32,7 @@ flowchart TD
 
 ## Status
 
-Version **1.0.0** is the first release under the name `UiPathFaultTriage`. No Orchestrator webhook points to it yet. A copy of it, from before the last changes, was tested with real faults in December 2026: from the webhook to the merged fix, a rejected fix, a repeated fault, and missing access.
+Version **1.0.0** is the first release under the name `UiPathFaultTriage`. No Orchestrator webhook points to it yet. Copies of it were tested with real faults in December 2026: from the webhook to the merged fix, a rejected fix, a repeated fault, missing access, and a coded workflow.
 
 ## How it decides
 
