@@ -63,7 +63,7 @@ test('the second line of a message counts, unless it is data; a quote in an acti
   const long='a'.repeat(250)+'\r\n'+'b'.repeat(300); assert.notEqual(n(XA(long,'Post the invoice')),n(XA(long,'Cancel the order')));
   assert.notEqual(n('Login failed\r\n   at Shop.Login.Execute()'),n('Mail failed\r\n   at Shop.Login.Execute()'));});
 test('two jobs without an error text have the same fault',()=>{const f=facts(hook(),found({...job,Info:null})); assert.equal(cmp({...f,jobId:9},[o('2026-11-23T12:50:00Z',null)]).quiet,true);});
-test('personal data stays out of the title',()=>assert.match(cmp({error:'No customer jo.doe@example.com found'}).title,/No customer \[EMAIL\] found/));
+test('the title has the first line of the error as it is',()=>assert.match(cmp({error:'\nNo customer jo.doe@example.com\tfound\nmore'}).title,/No customer jo\.doe@example\.com found \(#/));
 test('Jev is asked only when switched on, about other faults of this burst or with an open task',()=>{const x=o('2026-11-23T12:50:00Z','HTTP 503'); assert.equal(cmp({},[x],[],0).askSame,false);
   const c=cmp({},[x,o('2026-11-23T12:51:00Z','HTTP 503',6),o('2026-11-20T12:50:00Z','HTTP 401')],[],0.8); assert.equal(c.askSame,true); assert.deepEqual(Object.keys(c.questions),['earlier_1']); assert.equal(c.state.earlier_1,'HTTP 503');
   const num=cmp({error:'HTTP 401'}).number; assert.equal(cmp({},[o('2026-11-20T12:50:00Z','HTTP 401')],[`Approve the fix: AutofixDemo, HTTP 401 (#${num})`],0.8).askSame,true);});

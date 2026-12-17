@@ -3,7 +3,7 @@
 // in the README. A sub-flow sees only its inputs. When a step in it fails, the sub-flow fails with the
 // error of that step, so one error exit covers them all. An output must not have the name of a step in
 // the same sub-flow: the End then returns null.
-import { at, connector, dataFabricRead, delay, flow, hitl, http, input, js, onEvent, out, script, subflow, types, v, type FlowVars } from "@uipath/maestro-builder-sdk";
+import { at, connector, dataFabricRead, delay, dim, flow, hitl, http, input, js, onEvent, out, script, subflow, types, v, type FlowVars } from "@uipath/maestro-builder-sdk";
 import { DEFS } from "./definitions.ts";
 
 const FOLDER = "fa6e8c3a-a09b-423b-8d6d-40335ce26e70";
@@ -13,11 +13,22 @@ const GEMINI = { managed: true, connection: "19aa98b4-01ea-41c3-bbe0-c2ccec27a0f
 const JSON_BODY = { "Content-Type": "application/json" };
 const JEV = { connection: "1b00a5d4-57c9-4791-b828-f84e61fd369f", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", carried: { method: "POST", endpoint: "/systemone", operation: "create", fields: [{ name: "state", location: "body" }, { name: "questions", location: "body" }, { name: "model", location: "body" }] } } as const;
 
-// A note as wide as the columns it explains, above the main line unless y says otherwise. Notes do not run.
-const note = (id: string, color: string, first: number, last: number, content: string, y = -384) =>
-  ({ id, color, content, x: 256 + 192 * first, y, width: 192 * (last - first) + 96, height: 176 });
+// The canvas is a grid: columns of 192, rows of 160, the main line on row 0. A new step needs a place in
+// the layout of its flow. Notes end 64 above the highest step and do not run. The button in Studio Web
+// that arranges the steps leaves the notes where they are, so it breaks this.
+const column = (c: number) => 256 + 192 * c;
+const row = (r: number) => 144 + 160 * r;
+const place = (c: number, r = 0, size?: { width: number; height: number }) => at(column(c), row(r), size);
+// A note as wide as the columns it explains, above the main flow unless y says otherwise.
+const note = (id: string, color: string, first: number, last: number, content: string, y = row(-1) - 64 - 208, height = 208) =>
+  ({ id, color, content, x: column(first), y, width: 192 * (last - first) + 96, height });
 // Inside a sub-flow the note says what its canvas does not show: the rule or the reason.
-const rule = (id: string, y: number, content: string) => [note(id, "white", 0, 3, content, y)];
+const rule = (id: string, content: string, highest = row(0)) => [note(id, "white", 0, 3, content, highest - 64 - 160, 160)];
+// A line that goes down next to its step, from the lower one of its two exits, and then along the target's row.
+const down = (c: number, r: number, target: number, exit = 64) => {
+  const x = column(c) + (r < 0 ? 128 : 144);
+  return { routedWaypoints: [{ x, y: row(r) + exit }, { x, y: row(target) + 48 }] };
+};
 
 // 1. Nothing in the webhook message is trusted: the facts come from Orchestrator.
 const checkFlow = flow("check").name("Check the message")
@@ -26,8 +37,9 @@ const checkFlow = flow("check").name("Check the message")
   .step("lookupJob", http({ ...ORCHESTRATOR, url: "/odata/Jobs", headers: { "X-UIPATH-OrganizationUnitId": out("readEvent", "folderId") }, query: { $filter: js`\`Key eq \${$vars.readEvent.output.jobKey}\``, $expand: "Release", $top: "1" }, retryCount: 2, returns: { value: "array" } }), { version: "2.7", label: "Look up the job in Orchestrator" })
   .stepToRef("error", "facts")
   .step("facts", script(script_facts, { returns: { known: "boolean", jobKey: "string", jobId: "number", folderId: "string", processName: "string", place: "string", processKey: "string", error: "string", faultedAt: "string", faultsFilter: "string", tasksFilter: "string" } }), { version: "1.1", label: "Take the facts from Orchestrator" })
-  .return({ known: out("facts", "known"), fault: js`($vars.facts.output)` })
-  .stickyNotes(rule("ruleCheck", -96, "**The webhook message isn't trusted.** It only says which job to look up.\n\nIf the job is unknown, did not fail or is in a folder that the flow may not see, the flow ends. If Orchestrator itself fails, a person gets a task."));
+  .return({ known: out("facts", "known"), fault: js`($vars.facts.output)` }, { name: "checkEnd", version: "1.0", label: "End" })
+  .layout({ nodes: { checkStart: place(0), readEvent: place(1), lookupJob: place(2), facts: place(3), checkEnd: place(4) } })
+  .stickyNotes(rule("ruleCheck", "**The webhook message isn't trusted.** It only says which job to look up.\n\nIf the job is unknown, did not fail or is in a folder that the flow may not see, the flow ends. If Orchestrator itself fails, a person gets a task."));
 
 // Data Fabric steps cannot report their own errors; the sub-flow around them can. An End returns
 // null when it maps a Data Fabric result directly, so a script hands the rows on.
@@ -35,7 +47,8 @@ const configFlow = flow("config").name("Read the setup of the process")
   .input({ processName: types.string }).output({ rows: types.array })
   .step("configRows", dataFabricRead({ entity: "FaultTriageConfig", filters: [{ field: "processName", value: input("processName") }], resultMode: "multiple" }), { version: "1.4", label: "Read FaultTriageConfig" })
   .step("configList", script(script_configList, { returns: { results: "array" } }), { version: "1.1", label: "Clean the rows" })
-  .return({ rows: out("configList", "results") });
+  .return({ rows: out("configList", "results") }, { name: "configEnd", version: "1.0", label: "End" })
+  .layout({ nodes: { configStart: place(0), configRows: place(1), configList: place(2), configEnd: place(3) } });
 
 // 2. The same fault, or Jev says it is about the same: then the flow ends without a task.
 // Only the "ForAdmin" list has the tasks of everybody. The other one has those of the account that asks.
@@ -48,8 +61,9 @@ const onItFlow = flow("onIt").name("Is someone already on it?")
     .step("askSameFault", connector("uipath-typesafe-typesafe", "evaluate-system-one-", { state: js`($vars.compare.output.state)`, questions: js`($vars.compare.output.questions)`, model: js`($vars.start.output.jevModel)` }, JEV), { version: "1.0.0", label: "Ask Jev if it is about the same" })
     .stepToRef("error", "handled"), (e) => e, { version: "1.4", label: "Ask Jev about similar faults?" })
   .step("handled", script(script_handled, { returns: { quiet: "boolean", reason: "string", hint: "string" } }), { version: "1.1", label: "Is someone already on it?" })
-  .return({ title: out("compare", "title"), quiet: out("handled", "quiet"), reason: out("handled", "reason"), hint: out("handled", "hint") })
-  .stickyNotes(rule("ruleOnIt", -208, "**Same fault** means the same process, folder and error, ignoring ids, dates and long numbers.\n\nJev is only asked about faults that are worded differently: from 0.9 they count as the same, from 0.5 the task gets a hint. Without an answer from Jev, the fault counts as new."));
+  .return({ title: out("compare", "title"), quiet: out("handled", "quiet"), reason: out("handled", "reason"), hint: out("handled", "hint") }, { name: "onItEnd", version: "1.0", label: "End" })
+  .layout({ nodes: { onItStart: place(0), readFaults: place(1), readTasks: place(2), compare: place(3), askSame: place(4), askSameFault: place(5, -1), handled: place(6), onItEnd: place(7) } })
+  .stickyNotes(rule("ruleOnIt", "**Same fault** means the same process, folder and error, ignoring ids, dates and long numbers.\n\nJev is only asked about faults that are worded differently: from 0.9 they count as the same, from 0.5 the task gets a hint. Without an answer from Jev, the fault counts as new.", row(-1)));
 
 // 3a. Jev reads the error and the log.
 const askTextFlow = flow("askText").name("Ask Jev")
@@ -58,8 +72,9 @@ const askTextFlow = flow("askText").name("Ask Jev")
   .step("findShot", script(script_findShot, { returns: { found: "boolean", bucket: "string", path: "string", mimeType: "string", bucketFilter: "string", pathQuery: "string" } }), { version: "1.1", label: "Find the screenshot in the log" })
   .step("buildJev", script(script_buildJev, { returns: { logTail: "string", state: "string", questions: "object", apps: "array" } }), { version: "1.1", label: "Build the Jev request" })
   .step("askJev", connector("uipath-typesafe-typesafe", "evaluate-system-one-", { state: js`($vars.buildJev.output.state)`, questions: js`($vars.buildJev.output.questions)`, model: js`($vars.start.output.jevModel)` }, JEV), { version: "1.0.0", label: "Ask Jev what went wrong" })
-  .return({ logTail: out("buildJev", "logTail"), apps: out("buildJev", "apps"), answers: js`($vars.askJev.output.answers)`, shot: js`($vars.findShot.output)` })
-  .stickyNotes(rule("ruleText", -80, "**Finds the screenshot** through this line in the robot's log:\n`Failure screenshot uploaded to bucket <bucket> as <path>`\n\nIt only counts if the path contains this job's key. Jev reads the newest 20 log lines."));
+  .return({ logTail: out("buildJev", "logTail"), apps: out("buildJev", "apps"), answers: js`($vars.askJev.output.answers)`, shot: js`($vars.findShot.output)` }, { name: "askTextEnd", version: "1.0", label: "End" })
+  .layout({ nodes: { askTextStart: place(0), getLogs: place(1), findShot: place(2), buildJev: place(3), askJev: place(4), askTextEnd: place(5) } })
+  .stickyNotes(rule("ruleText", "**Finds the screenshot** through this line in the robot's log:\n`Failure screenshot uploaded to bucket <bucket> as <path>`\n\nIt only counts if the path contains this job's key. Jev reads the newest 20 log lines."));
 
 // 3b. Gemini looks at the screenshot. One that cannot be opened is no error: the text then decides alone.
 const askScreenFlow = flow("askScreen").name("Ask Gemini")
@@ -70,8 +85,12 @@ const askScreenFlow = flow("askScreen").name("Ask Gemini")
   .stepToRef("error", "endNoShot")
   .step("buildGemini", script(script_buildGemini, { returns: { requestBody: "string" } }), { version: "1.1", label: "Build the Gemini request" })
   .step("askGemini", http({ ...GEMINI, url: "/v1beta/decisions", method: "POST", headers: JSON_BODY, body: js`($vars.buildGemini.output.requestBody)`, returns: { answers: "object" } }), { version: "2.7", label: "Ask Gemini which screen it is" })
-  .return({ asked: js`true`, link: out("getShotLink", "body.Uri"), answers: out("askGemini", "body.answers") })
-  .stickyNotes(rule("ruleScreen", -256, "**The bucket must be in the job's folder.**\n\nIf the bucket or the screenshot can't be opened, the flow goes on with Jev's answers alone. If Gemini itself fails, a person gets a task."));
+  .return({ asked: js`true`, link: out("getShotLink", "body.Uri"), answers: out("askGemini", "body.answers") }, { name: "askScreenEnd", version: "1.0", label: "End" })
+  .layout({
+    nodes: { askScreenStart: place(0), findBucket: place(1), getShotLink: place(2), buildGemini: place(3), askGemini: place(4), askScreenEnd: place(5), endNoShot: place(3, 1) },
+    edges: { "findBucket->endNoShot": down(1, 0, 1) },
+  })
+  .stickyNotes(rule("ruleScreen", "**The bucket must be in the job's folder.**\n\nIf the bucket or the screenshot can't be opened, the flow goes on with Jev's answers alone. If Gemini itself fails, a person gets a task."));
 
 // 4. The fix Action runs on GitHub. Its artifact says what came out.
 const waitFlow = flow("waitForFix").name("Wait for the fix Action")
@@ -82,8 +101,12 @@ const waitFlow = flow("waitForFix").name("Wait for the fix Action")
     .step("readRun", http({ ...GITHUB, url: js`\`/repos/\${$vars.start.output.repo}/actions/runs/\${$vars.start.output.runId}\``, retryCount: 3, returns: { status: "string" } }), { version: "2.7", label: "Read the Action's run", updates: { runEnded: js`$vars.readRun.output.body.status === "completed"` } }), { limit: 360, version: "1.0", label: "Wait for the fix Action, up to 12 hours" })
   .step("readArtifacts", http({ ...GITHUB, url: js`\`/repos/\${$vars.start.output.repo}/actions/runs/\${$vars.start.output.runId}/artifacts\``, query: { per_page: "100" }, retryCount: 3, returns: { artifacts: "array" } }), { version: "2.7", label: "Read the result of the fix Action" })
   .step("runResult", script(script_runResult, { returns: { kind: "string", number: "number", url: "string" } }), { version: "1.1", label: "Pull request, issue, comment or nothing" })
-  .return({ kind: out("runResult", "kind"), number: out("runResult", "number"), url: out("runResult", "url"), finished: v("runEnded") })
-  .stickyNotes(rule("ruleWait", -144, "**Checks every 2 minutes, for up to 12 hours.**\n\nThe result comes from the name of the Action's artifact, for example `result-pr-25`. Without one, a person gets a task."));
+  .return({ kind: out("runResult", "kind"), number: out("runResult", "number"), url: out("runResult", "url"), finished: v("runEnded") }, { name: "waitForFixEnd", version: "1.0", label: "End" })
+  .layout({ nodes: {
+    // The steps in the loop have places relative to it. On the canvas they are in columns 2 and 3 of row 0.
+    waitForFixStart: place(0), waitRun: at(column(1), 32, dim(672, 320)), pause: at(192, 112), readRun: at(384, 112), readArtifacts: place(5), runResult: place(6), waitForFixEnd: place(7),
+  } })
+  .stickyNotes(rule("ruleWait", "**Checks every 2 minutes, for up to 12 hours.**\n\nThe result comes from the name of the Action's artifact, for example `result-pr-25`. Without one, a person gets a task.", 32));
 
 // The Action only commented, because the fault is already open on GitHub. That alone is no reason to
 // end in silence: the task for it may be closed or forgotten. The wait gives a second run of the flow,
@@ -93,8 +116,9 @@ const trackedFlow = flow("tracked").name("Is someone on it already?")
   .step("pauseTracked", delay({ duration: "PT5M" }), { version: "1.0", label: "Wait 5 minutes" })
   .step("readTasksAgain", http({ ...ORCHESTRATOR, url: "/odata/Tasks/UiPath.Server.Configuration.OData.GetTasksAcrossFoldersForAdmin", query: { $filter: input("tasksFilter"), $orderby: "Id desc", $top: "100", $select: "Id,Title" }, retryCount: 2, returns: { value: "array" } }), { version: "2.7", label: "Read the open tasks of this process" })
   .step("sameTask", script(script_sameTask, { returns: { found: "boolean" } }), { version: "1.1", label: "Look for this fault" })
-  .return({ withSomeone: out("sameTask", "found") })
-  .stickyNotes(rule("ruleTracked", -144, "**Open on GitHub does not mean that someone works on it.**\n\nOnly an open task for this fault, or for the same pull request or issue, lets the flow end quietly. It may not be older than 3 days. Otherwise a person gets a task."));
+  .return({ withSomeone: out("sameTask", "found") }, { name: "trackedEnd", version: "1.0", label: "End" })
+  .layout({ nodes: { trackedStart: place(0), pauseTracked: place(1), readTasksAgain: place(2), sameTask: place(3), trackedEnd: place(4) } })
+  .stickyNotes(rule("ruleTracked", "**Open on GitHub does not mean that someone works on it.**\n\nOnly an open task for this fault, or for the same pull request or issue, lets the flow end quietly. It may not be older than 3 days. Otherwise a person gets a task."));
 
 // 5. Only the commit that was approved gets merged. When GitHub refuses, its answer goes into the task.
 // A pull request that somebody already merged by hand is no refusal: GitHub answers that it is merged.
@@ -111,9 +135,9 @@ const reviewFlow = flow("reviewFix").name("Review the pull request")
       .step("closePr", http({ ...GITHUB, url: js`\`/repos/\${$vars.start.output.repo}/pulls/\${$vars.start.output.number}\``, method: "PATCH", headers: JSON_BODY, body: "{\"state\":\"closed\"}", returns: { state: "string" } }), { version: "2.7", label: "Close the pull request" }) },
   ], { version: "1.9", label: "Review the fix pull request" })
   .return({ result: js`$vars.closePr?.output ? "rejected" : $vars.merge?.output?.body?.merged === true ? "merged" : "not_merged"`, answer: js`($vars.merge?.output || {})` }, { name: "endReview", version: "1.0", label: "End: merged, rejected or refused by GitHub" })
-  .stickyNotes(rule("ruleReview", -128, "**Merges only the approved commit.** If the pull request changed or GitHub refuses, a person gets a task.\n\nOne that was already merged by hand counts as merged."));
+  .layout({ nodes: { reviewFixStart: place(0), readPr: place(1), mergeApproval: place(2), merge: place(3), rejectNote: place(3, 1), commentReject: place(4, 1), closePr: place(5, 1), endReview: place(6) } })
+  .stickyNotes(rule("ruleReview", "**Merges only the approved commit.** If the pull request changed or GitHub refuses, a person gets a task.\n\nOne that was already merged by hand counts as merged."));
 
-const place = (column: number, row = 0) => at(256 + 192 * column, 144 + 160 * row);
 const NOTHING = { lane: js`""`, verdicts: js`({})`, model: js`""`, modelReason: js`""`, pullRequestUrl: js`""` };
 const DECIDED = { lane: out("route", "lane"), verdicts: out("route", "verdicts"), model: out("route", "model"), modelReason: out("route", "modelReason"), pullRequestUrl: out("waitForFix", "url") };
 
@@ -171,16 +195,17 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
     .step("waitForFix", subflow(waitFlow, { repo: out("findOwner", "repo"), runId: out("dispatch", "body.workflow_run_id") }), { label: "Wait for the fix Action" })
     .stepToRef("error", "explain")
     .switch("byResult", out("waitForFix", "kind"), [
-      { value: "pr", label: "Pull request", body: (p) => p
-        .step("reviewFix", subflow(reviewFlow, { repo: out("findOwner", "repo"), number: out("waitForFix", "number"), title: out("onIt", "title"), owner: out("findOwner", "ownerEmail"), app: out("findOwner", "app"), modelReason: out("route", "modelReason"), evidence: out("route", "evidence") }), { label: "A person reviews the pull request" })
-        .stepToRef("error", "explain")
-        .branch("reviewed", js`$vars.reviewFix.output.result !== "not_merged"`, (t2) => t2
-          .return({ ...DECIDED, outcome: out("reviewFix", "result") }, { name: "endReviewed", version: "1.0", label: "End: merged, or rejected and closed" }), (n) => n.stepToRef("explain"), { version: "1.4", label: "Merged or rejected?" }) },
+      // In the order of the exits: the first goes up, the second straight on, the rest down.
       { value: "comment", label: "Comment", body: (c) => c
         .step("tracked", subflow(trackedFlow, { title: out("onIt", "title"), process: out("check", "fault.processName"), thread: js`$vars.config.output.rows.every((r) => r.repo === $vars.findOwner.output.repo) ? $vars.waitForFix.output.number : 0`, tasksFilter: out("check", "fault.tasksFilter") }), { label: "Is someone on it already?" })
         .stepToRef("error", "explain")
         .branch("onGitHub", js`$vars.tracked.output.withSomeone === true`, (t2) => t2
           .return({ ...DECIDED, outcome: js`"already_tracked"` }, { name: "endTracked", version: "1.0", label: "End: someone is on it" }), (n) => n.stepToRef("explain"), { version: "1.4", label: "Someone has a task for it?" }) },
+      { value: "pr", label: "Pull request", body: (p) => p
+        .step("reviewFix", subflow(reviewFlow, { repo: out("findOwner", "repo"), number: out("waitForFix", "number"), title: out("onIt", "title"), owner: out("findOwner", "ownerEmail"), app: out("findOwner", "app"), modelReason: out("route", "modelReason"), evidence: out("route", "evidence") }), { label: "A person reviews the pull request" })
+        .stepToRef("error", "explain")
+        .branch("reviewed", js`$vars.reviewFix.output.result !== "not_merged"`, (t2) => t2
+          .return({ ...DECIDED, outcome: out("reviewFix", "result") }, { name: "endReviewed", version: "1.0", label: "End: merged, or rejected and closed" }), (n) => n.stepToRef("explain"), { version: "1.4", label: "Merged or rejected?" }) },
     ], (d) => d, { version: "1.4", label: "What did the fix Action do?" }), (n) => n, { version: "1.4", label: "Can the code be fixed?" })
   .step("explain", script(script_explain, { returns: { to: "string", title: "string", what: "string", link: "string", process: "string", application: "string", jobKey: "string", jobError: "string", logTail: "string", jev: "string", screen: "string", screenshot: "string", reasons: "string", lane: "string", verdicts: "object", pullRequestUrl: "string" } }), { version: "1.1", label: "Say what happened and who can act" })
   .step("tellPerson", hitl({ variant: "quick-form", title: "=js:$vars.explain.output.title", priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: "=js:$vars.explain.output.to" } }, fields: [
@@ -197,21 +222,32 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
     { id: "reasons", label: "Why this lane", type: "string", direction: "input", value: out("explain", "reasons"), controlType: "textarea" },
     { id: "personnote", label: "Note", type: "string", direction: "output", controlType: "textarea", description: "What you did outside the flow." }], outcomes: ["Done"] }), { version: "1.9", label: "Tell the person who can act" })
   .return({ ...NOTHING, outcome: js`"handed_to_person"`, lane: out("explain", "lane"), verdicts: out("explain", "verdicts"), pullRequestUrl: out("explain", "pullRequestUrl") }, { name: "endTold", version: "1.0", label: "End: handed to a person" })
-  // A new step needs a place here too. The main line is one row, quiet endings are above it, the way to a person below it.
-  .layout({ nodes: {
-    start: place(0), check: place(1), config: place(2), notOurs: place(3), onIt: place(4), isHandled: place(5), askText: place(6), closeIt: place(7), needScreen: place(8), askScreen: place(9),
-    route: place(10), findOwner: place(11), canFix: place(12), dispatch: place(13), waitForFix: place(14), byResult: place(15), reviewFix: place(16), reviewed: place(17), endReviewed: place(18),
-    endNotOurs: place(4, -1), endHandled: place(6, -1), endClosed: place(8, -1), tracked: place(16, -1), onGitHub: place(17, -1), endTracked: place(18, -1),
-    explain: place(18, 2), tellPerson: place(19, 2), endTold: place(20, 2),
-  } })
+  // The main line is one row. Quiet endings and detours are above it, the way to a person below it: there
+  // all lines run into one. A column stays free after a quiet ending, so that it is under its own note.
+  .layout({
+    nodes: {
+      start: place(0), check: place(1), config: place(2), notOurs: place(3), endNotOurs: place(4, -1),
+      onIt: place(5), isHandled: place(6), endHandled: place(7, -1),
+      askText: place(8), closeIt: place(9), endClosed: place(10, -1), needScreen: place(10), askScreen: place(11, -1), route: place(12), findOwner: place(13),
+      // Three exits need a higher step; its middle stays on the row.
+      canFix: place(14), dispatch: place(15), waitForFix: place(16), byResult: at(column(17), row(0) - 16, dim(96, 128)),
+      reviewFix: place(18), reviewed: place(19), endReviewed: place(20), tracked: place(18, -1), onGitHub: place(19, -1), endTracked: place(20, -1),
+      explain: place(20, 1), tellPerson: place(21, 1), endTold: place(22, 1),
+    },
+    edges: {
+      "check->explain": down(1, 0, 1), "config->explain": down(2, 0, 1), "onIt->explain": down(5, 0, 1), "askText->explain": down(8, 0, 1), "askScreen->explain": down(11, -1, 1),
+      "route->explain": down(12, 0, 1), "findOwner->explain": down(13, 0, 1), "canFix->explain": down(14, 0, 1), "dispatch->explain": down(15, 0, 1), "waitForFix->explain": down(16, 0, 1),
+      "byResult->explain": down(17, 0, 1, 80), "reviewFix->explain": down(18, 0, 1), "reviewed->explain": down(19, 0, 1), "tracked->explain": down(18, -1, 1), "onGitHub->explain": down(19, -1, 1),
+    },
+  })
   // The numbers and names are those of "How it decides" in the README.
   .stickyNotes([
-    note("noteCheck", "blue", 0, 3, "### 1. Check the message\nLooks the job up in Orchestrator and uses only what it finds there. Then reads the owners and the repository of the process from FaultTriageConfig.\n\n**Ends here** if the job is unknown, did not fail or is in a folder that the flow may not see, or if the process has no rows in the table."),
-    note("noteOnIt", "yellow", 4, 5, "### 2. Is someone on it?\n**Ends here** if the same fault failed just before, or has an open task from the last 3 days."),
-    note("noteCause", "green", 6, 11, "### 3. Find the cause\nJev reads the error and the log. Gemini looks at the screenshot only if the robot failed on a screen and the text is not enough.\nTheir answers decide: sign-in, system, code or unsure. That picks the owner and, for code, the Claude model.\n\n**Ends here** if Jev reads no real issue."),
-    note("noteFix", "blue", 12, 15, "### 4. Fix a bug\nOnly if the cause is in the code and the owner and repository are known. Starts the fix Action on GitHub and waits up to 12 hours for its result.\n\n**Ends here** if the fault is already open on GitHub and someone has an open task for it."),
-    note("noteMerge", "yellow", 16, 18, "### 5. Merge\nThe code reviewer approves or rejects the pull request. Only the approved commit is merged. A rejected pull request is closed with the reviewer's notes."),
-    note("notePerson", "pink", 18, 20, "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, a fault that is open on GitHub without a task, or a step that broke.", 640),
+    note("noteCheck", "blue", 0, 4, "### 1. Check the message\nLooks the job up in Orchestrator and uses only what it finds there. Then reads the owners and the repository of the process from FaultTriageConfig.\n\n**Ends here** if the job is unknown, did not fail or is in a folder that the flow may not see, or if the process has no rows in the table."),
+    note("noteOnIt", "yellow", 5, 7, "### 2. Is someone on it?\n**Ends here** if the same fault failed just before, or has an open task from the last 3 days."),
+    note("noteCause", "green", 8, 13, "### 3. Find the cause\nJev reads the error and the log. Gemini looks at the screenshot only if the robot failed on a screen and the text is not enough.\nTheir answers decide: sign-in, system, code or unsure. That picks the owner and, for code, the Claude model.\n\n**Ends here** if Jev reads no real issue."),
+    note("noteFix", "blue", 14, 17, "### 4. Fix a bug\nOnly if the cause is in the code and the owner and repository are known. Starts the fix Action on GitHub and waits up to 12 hours for its result."),
+    note("noteMerge", "yellow", 18, 20, "### 5. Merge\nThe code reviewer approves or rejects the pull request. Only the approved commit is merged. A rejected pull request is closed with the reviewer's notes.\n\n**Ends here** too if the fault was already open on GitHub and someone has an open task for it."),
+    note("notePerson", "pink", 20, 22, "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, a fault that is open on GitHub without a task, or a step that broke.", row(2) + 16),
   ])
   .build();
 
@@ -463,8 +499,7 @@ function script_compare($vars: FlowVars) {
     .slice(0, 5);
   const names = candidates.map((_: any, i: number) => "earlier_" + (i + 1));
 
-  const firstLine = (f.error.split(/\r?\n/).find((l) => l.trim() !== "") || "no error text").trim()
-    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[EMAIL]").replace(/\s+/g, " ");
+  const firstLine = (f.error.split(/\r?\n/).find((l) => l.trim() !== "") || "no error text").trim().replace(/\s+/g, " ");
   const short = firstLine.length > 70 ? firstLine.slice(0, 69).trim() + "…" : firstLine;
   return {
     number: number,

@@ -150,6 +150,7 @@ FAULTTRIAGE_CONTACT=<e-mail> scripts/pack.sh 1.0.0        # solution/ -> dist/
 - **What makes two faults the same** is decided here and in `triage/src/signature.ts` of uipath-autofix. Change both together.
 - **Settings** are the variables that start with `cfg`: the models, the thresholds and the name of the Action's workflow file. The thresholds were measured on one version of Jev, so [measure again](tests/jev/README.md) before you change them, a question or the version.
 - **Package from this repo, not from Studio Web.** Its designer drops the filter of the webhook trigger when it saves.
+- **The layout of the canvas is in the source.** The button in Studio Web that arranges the steps leaves the notes where they are, so they no longer fit. Undo it, or upload again.
 - **Test on a copy** with new solution and project ids. `uip maestro flow debug` on the real solution overwrites the one in Studio Web.
 - **The webhook is the only start**, and `uip` can't send it a message. In the copy, replace the `.trigger(...)` line with `.input({ request_body: types.string })` and pass the message of a job that really failed.
 
