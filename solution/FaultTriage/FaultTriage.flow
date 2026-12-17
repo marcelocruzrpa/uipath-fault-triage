@@ -279,11 +279,6 @@
           "expression": "$vars.check.output.fault.processName",
           "fieldType": "string"
         },
-        "unseen": {
-          "type": "jsExpression",
-          "expression": "$vars.check.output.unseen",
-          "fieldType": "boolean"
-        },
         "errorHandlingEnabled": true
       }
     },
@@ -314,7 +309,7 @@
       "inputs": {
         "trueLabel": "True",
         "falseLabel": "False",
-        "expression": "($vars.check.output.known !== true && $vars.check.output.unseen !== true) || $vars.config.output.rows.length === 0"
+        "expression": "$vars.check.output.known !== true || $vars.config.output.rows.length === 0"
       }
     },
     {
@@ -1097,42 +1092,12 @@
       }
     },
     {
-      "id": "noAccess",
-      "type": "core.logic.decision",
-      "typeVersion": "1.4",
-      "ui": {
-        "position": {
-          "x": 1408,
-          "y": 144
-        },
-        "size": {
-          "width": 96,
-          "height": 96
-        },
-        "collapsed": false,
-        "placeholder": false
-      },
-      "display": {
-        "label": "No access to the job's folder?",
-        "icon": "trending-up-down"
-      },
-      "model": {
-        "type": "bpmn:InclusiveGateway"
-      },
-      "outputs": {},
-      "inputs": {
-        "trueLabel": "True",
-        "falseLabel": "False",
-        "expression": "$vars.check.output.unseen === true"
-      }
-    },
-    {
       "id": "askText",
       "type": "core.subflow",
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 1600,
+          "x": 1408,
           "y": 144
         },
         "size": {
@@ -1222,7 +1187,7 @@
       "typeVersion": "1.4",
       "ui": {
         "position": {
-          "x": 1792,
+          "x": 1600,
           "y": 144
         },
         "size": {
@@ -1252,7 +1217,7 @@
       "typeVersion": "1.0",
       "ui": {
         "position": {
-          "x": 1984,
+          "x": 1792,
           "y": -16
         },
         "size": {
@@ -1579,7 +1544,7 @@
       "typeVersion": "1.4",
       "ui": {
         "position": {
-          "x": 1984,
+          "x": 1792,
           "y": 144
         },
         "size": {
@@ -1609,7 +1574,7 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 2176,
+          "x": 1984,
           "y": 144
         },
         "size": {
@@ -1699,7 +1664,7 @@
       "typeVersion": "1.1",
       "ui": {
         "position": {
-          "x": 2368,
+          "x": 2176,
           "y": 144
         },
         "size": {
@@ -1798,7 +1763,7 @@
       "typeVersion": "1.1",
       "ui": {
         "position": {
-          "x": 2560,
+          "x": 2368,
           "y": 144
         },
         "size": {
@@ -1903,7 +1868,7 @@
       "typeVersion": "1.4",
       "ui": {
         "position": {
-          "x": 2752,
+          "x": 2560,
           "y": 144
         },
         "size": {
@@ -1933,7 +1898,7 @@
       "typeVersion": "2.7",
       "ui": {
         "position": {
-          "x": 2944,
+          "x": 2752,
           "y": 144
         },
         "size": {
@@ -2482,7 +2447,7 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 3136,
+          "x": 2944,
           "y": 144
         },
         "size": {
@@ -2567,7 +2532,7 @@
       "typeVersion": "1.4",
       "ui": {
         "position": {
-          "x": 3328,
+          "x": 3136,
           "y": 144
         },
         "size": {
@@ -2606,7 +2571,7 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 3520,
+          "x": 3328,
           "y": 144
         },
         "size": {
@@ -2716,7 +2681,7 @@
       "typeVersion": "1.4",
       "ui": {
         "position": {
-          "x": 3712,
+          "x": 3520,
           "y": 144
         },
         "size": {
@@ -2746,7 +2711,7 @@
       "typeVersion": "1.0",
       "ui": {
         "position": {
-          "x": 3904,
+          "x": 3712,
           "y": 144
         },
         "size": {
@@ -3073,7 +3038,7 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 3520,
+          "x": 3328,
           "y": -16
         },
         "size": {
@@ -3168,7 +3133,7 @@
       "typeVersion": "1.4",
       "ui": {
         "position": {
-          "x": 3712,
+          "x": 3520,
           "y": -16
         },
         "size": {
@@ -3198,7 +3163,7 @@
       "typeVersion": "1.0",
       "ui": {
         "position": {
-          "x": 3904,
+          "x": 3712,
           "y": -16
         },
         "size": {
@@ -3525,7 +3490,7 @@
       "typeVersion": "1.1",
       "ui": {
         "position": {
-          "x": 3904,
+          "x": 3712,
           "y": 464
         },
         "size": {
@@ -3641,7 +3606,7 @@
         }
       },
       "inputs": {
-        "script": "\n  // Everything that needs a person comes here: one task, for the one who can act on it. Nothing\n  // ends in silence. The order matters: what happened last counts.\n  const f = $vars.check?.output?.fault || {};\n  const route = $vars.route?.output || { lane: \"\", evidence: {}, verdicts: {} };\n  const owner = $vars.findOwner?.output || {};\n  const result = { kind: $vars.waitForFix?.output?.kind, number: $vars.waitForFix?.output?.number, url: $vars.waitForFix?.output?.url || \"\" };\n  const evidence = route.evidence;\n  const contact = $vars.cfgContact;\n  const says = (e     ) => [e.status, e.message, e.detail]\n    .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n    .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  // Only an HTTP step keeps its error in output. A sub-flow's error is that of the step that failed in it.\n  const steps                  = [\n    [\"Looking up the job in Orchestrator\", $vars.check?.error],\n    [\"Reading the setup of the process from Data Fabric (FaultTriageConfig)\", $vars.config?.error],\n    [\"Comparing the fault with earlier faults and open tasks\", $vars.onIt?.error],\n    [\"Reading the robot log and asking Jev\", $vars.askText?.error],\n    [\"Asking Gemini about the screenshot\", $vars.askScreen?.error],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error],\n    [\"Finding the owner and the repository\", $vars.findOwner?.error],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error ? $vars.dispatch?.output : null],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitForFix?.error],\n    [\"Looking for an open task of this fault\", $vars.tracked?.error],\n    [\"Handling the pull request on GitHub\", $vars.reviewFix?.error],\n  ];\n  const broken = steps.find((x) => Boolean(x[1]));\n  // In the title, so that the same bug in another folder finds this task (script_sameTask).\n  const thread = \" #\" + result.number;\n\n  let ask = \"Decide what to do\";\n  let what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  let to = owner.ownerEmail || contact;\n  const link = result.url || $vars.dispatch?.output?.body?.html_url || \"\";\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1]) || \"no details\")\n      // Posting the notes or closing can fail after the decision. Then the pull request still looks open.\n      + ($vars.reviewFix?.error ? \"\\nIf its approval task is already completed with Reject, do not merge the pull request: read the notes in that task and close it on GitHub.\" : \"\");\n    to = contact;\n  } else if (f.unseen) {\n    ask = \"Give access\";\n    what = \"A job of package \" + f.processName + \" failed in folder \" + f.folderId + \", but FaultTriage cannot see that folder, so it did not look at the fault. Give the account that runs FaultTriage read access to the jobs and logs there.\"\n      + \"\\nNobody else was told about this fault. More faults of this process stay quiet while this task is open, for up to 3 days.\";\n    to = contact;\n  } else if ($vars.reviewFix?.output?.result === \"not_merged\") {\n    ask = \"Not merged\" + thread;\n    what = \"You approved pull request #\" + result.number + \", but GitHub did not merge it: \" + (says($vars.reviewFix?.output?.answer || {}) || \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\" + thread;\n    what = \"The fix Action opened no pull request. Issue #\" + result.number + \" says why, and what it found.\"\n      + \"\\nClose the issue when you are done. While it is open, the Action may only add a comment there when the fault comes back.\";\n  } else if (result.kind === \"comment\") {\n    ask = \"Still open on GitHub\" + thread;\n    what = \"This fault is already open on GitHub as\" + thread + \", so the fix Action only added a comment there. There is no open task for\" + thread + \" from the last 3 days, so maybe nobody is working on it.\"\n      + \"\\nIf you still have an older task for\" + thread + \", use that one. If not, finish or close\" + thread + \" on GitHub. While it is open, the Action starts no new fix for this fault.\";\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.waitForFix?.output?.finished\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    const at = \"process \" + f.processName + \", application \" + owner.app;\n    what = (!owner.app\n      ? \"It is not clear which application of process \" + f.processName + \" failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription.\"\n      : owner.matches === 1\n        ? \"FaultTriageConfig has no \" + owner.ownerColumn + \" for \" + at + \".\"\n        : \"FaultTriageConfig has \" + owner.matches + \" rows for \" + at + \". It needs exactly one.\")\n      + \"\\nNobody else was told about this fault.\";\n    to = contact;\n  } else if (route.lane === \"code\") {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but FaultTriageConfig has \" + (owner.repo ? \"the repository \\\"\" + owner.repo + \"\\\"\" : \"no repository\") + \" for process \" + f.processName + \", application \" + owner.app + \". It must look like owner/name. No fix was started.\";\n    to = contact;\n  } else if (route.lane === \"infra\") {\n    ask = \"Restore the system\";\n    what = \"The target system or the network looks down. No fix was started.\";\n  } else if (route.lane === \"creds\") {\n    ask = \"Fix the sign-in\";\n    what = \"The robot's sign-in failed or its password has expired. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + ($vars.onIt?.output?.title || f.processName || \"unknown process\"),\n    what: what,\n    link: link,\n    process: f.place || f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: $vars.askText?.output?.logTail || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    screenshot: evidence.screenshot || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: route.lane,\n    verdicts: route.verdicts,\n    pullRequestUrl: result.kind === \"pr\" ? result.url : \"\",\n  };\n"
+        "script": "\n  // Everything that needs a person comes here: one task, for the one who can act on it. Nothing\n  // ends in silence. The order matters: what happened last counts.\n  const f = $vars.check?.output?.fault || {};\n  const route = $vars.route?.output || { lane: \"\", evidence: {}, verdicts: {} };\n  const owner = $vars.findOwner?.output || {};\n  const result = { kind: $vars.waitForFix?.output?.kind, number: $vars.waitForFix?.output?.number, url: $vars.waitForFix?.output?.url || \"\" };\n  const evidence = route.evidence;\n  const contact = $vars.cfgContact;\n  const says = (e     ) => [e.status, e.message, e.detail]\n    .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n    .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  // Only an HTTP step keeps its error in output. A sub-flow's error is that of the step that failed in it.\n  const steps                  = [\n    [\"Looking up the job in Orchestrator\", $vars.check?.error],\n    [\"Reading the setup of the process from Data Fabric (FaultTriageConfig)\", $vars.config?.error],\n    [\"Comparing the fault with earlier faults and open tasks\", $vars.onIt?.error],\n    [\"Reading the robot log and asking Jev\", $vars.askText?.error],\n    [\"Asking Gemini about the screenshot\", $vars.askScreen?.error],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error],\n    [\"Finding the owner and the repository\", $vars.findOwner?.error],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error ? $vars.dispatch?.output : null],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitForFix?.error],\n    [\"Looking for an open task of this fault\", $vars.tracked?.error],\n    [\"Handling the pull request on GitHub\", $vars.reviewFix?.error],\n  ];\n  const broken = steps.find((x) => Boolean(x[1]));\n  // In the title, so that the same bug in another folder finds this task (script_sameTask).\n  const thread = \" #\" + result.number;\n\n  let ask = \"Decide what to do\";\n  let what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  let to = owner.ownerEmail || contact;\n  const link = result.url || $vars.dispatch?.output?.body?.html_url || \"\";\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1]) || \"no details\")\n      // Posting the notes or closing can fail after the decision. Then the pull request still looks open.\n      + ($vars.reviewFix?.error ? \"\\nIf its approval task is already completed with Reject, do not merge the pull request: read the notes in that task and close it on GitHub.\" : \"\");\n    to = contact;\n  } else if ($vars.reviewFix?.output?.result === \"not_merged\") {\n    ask = \"Not merged\" + thread;\n    what = \"You approved pull request #\" + result.number + \", but GitHub did not merge it: \" + (says($vars.reviewFix?.output?.answer || {}) || \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\" + thread;\n    what = \"The fix Action opened no pull request. Issue #\" + result.number + \" says why, and what it found.\"\n      + \"\\nClose the issue when you are done. While it is open, the Action may only add a comment there when the fault comes back.\";\n  } else if (result.kind === \"comment\") {\n    ask = \"Still open on GitHub\" + thread;\n    what = \"This fault is already open on GitHub as\" + thread + \", so the fix Action only added a comment there. There is no open task for\" + thread + \" from the last 3 days, so maybe nobody is working on it.\"\n      + \"\\nIf you still have an older task for\" + thread + \", use that one. If not, finish or close\" + thread + \" on GitHub. While it is open, the Action starts no new fix for this fault.\";\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.waitForFix?.output?.finished\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    const at = \"process \" + f.processName + \", application \" + owner.app;\n    what = (!owner.app\n      ? \"It is not clear which application of process \" + f.processName + \" failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription.\"\n      : owner.matches === 1\n        ? \"FaultTriageConfig has no \" + owner.ownerColumn + \" for \" + at + \".\"\n        : \"FaultTriageConfig has \" + owner.matches + \" rows for \" + at + \". It needs exactly one.\")\n      + \"\\nNobody else was told about this fault.\";\n    to = contact;\n  } else if (route.lane === \"code\") {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but FaultTriageConfig has \" + (owner.repo ? \"the repository \\\"\" + owner.repo + \"\\\"\" : \"no repository\") + \" for process \" + f.processName + \", application \" + owner.app + \". It must look like owner/name. No fix was started.\";\n    to = contact;\n  } else if (route.lane === \"infra\") {\n    ask = \"Restore the system\";\n    what = \"The target system or the network looks down. No fix was started.\";\n  } else if (route.lane === \"creds\") {\n    ask = \"Fix the sign-in\";\n    what = \"The robot's sign-in failed or its password has expired. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + ($vars.onIt?.output?.title || f.processName || \"unknown process\"),\n    what: what,\n    link: link,\n    process: f.place || f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: $vars.askText?.output?.logTail || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    screenshot: evidence.screenshot || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: route.lane,\n    verdicts: route.verdicts,\n    pullRequestUrl: result.kind === \"pr\" ? result.url : \"\",\n  };\n"
       }
     },
     {
@@ -3650,7 +3615,7 @@
       "typeVersion": "1.9",
       "ui": {
         "position": {
-          "x": 4096,
+          "x": 3904,
           "y": 464
         },
         "size": {
@@ -3830,7 +3795,7 @@
       "typeVersion": "1.0",
       "ui": {
         "position": {
-          "x": 4288,
+          "x": 4096,
           "y": 464
         },
         "size": {
@@ -4168,7 +4133,7 @@
       "display": {},
       "inputs": {
         "color": "blue",
-        "content": "### 1. Check the message\nLooks the job up in Orchestrator and uses only what it finds there. Then reads the owners and the repository of the process from FaultTriageConfig.\n\n**Ends here** if the job is unknown or did not fail, or if the process has no rows in the table."
+        "content": "### 1. Check the message\nLooks the job up in Orchestrator and uses only what it finds there. Then reads the owners and the repository of the process from FaultTriageConfig.\n\n**Ends here** if the job is unknown, did not fail or is in a folder that the flow may not see, or if the process has no rows in the table."
       }
     },
     {
@@ -4181,14 +4146,14 @@
           "y": -384
         },
         "size": {
-          "width": 480,
+          "width": 288,
           "height": 176
         }
       },
       "display": {},
       "inputs": {
         "color": "yellow",
-        "content": "### 2. Is someone on it?\n**Ends here** if the same fault failed just before, or has an open task from the last 3 days.\n\nIf the flow may not see the job's folder, a person gets a task."
+        "content": "### 2. Is someone on it?\n**Ends here** if the same fault failed just before, or has an open task from the last 3 days."
       }
     },
     {
@@ -4197,7 +4162,7 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 1600,
+          "x": 1408,
           "y": -384
         },
         "size": {
@@ -4217,7 +4182,7 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 2752,
+          "x": 2560,
           "y": -384
         },
         "size": {
@@ -4237,7 +4202,7 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 3520,
+          "x": 3328,
           "y": -384
         },
         "size": {
@@ -4257,7 +4222,7 @@
       "typeVersion": "1.0.0",
       "ui": {
         "position": {
-          "x": 3904,
+          "x": 3712,
           "y": 640
         },
         "size": {
@@ -4288,294 +4253,280 @@
       "targetPort": "input"
     },
     {
-      "id": "edge_13",
+      "id": "edge_10",
       "sourceNodeId": "config",
       "sourcePort": "output",
       "targetNodeId": "notOurs",
       "targetPort": "input"
     },
     {
-      "id": "edge_14",
+      "id": "edge_11",
       "sourceNodeId": "notOurs",
       "sourcePort": "true",
       "targetNodeId": "endNotOurs",
       "targetPort": "input"
     },
     {
-      "id": "edge_15",
+      "id": "edge_12",
       "sourceNodeId": "notOurs",
       "sourcePort": "false",
       "targetNodeId": "onIt",
       "targetPort": "input"
     },
     {
-      "id": "edge_26",
+      "id": "edge_22",
       "sourceNodeId": "onIt",
       "sourcePort": "output",
       "targetNodeId": "isHandled",
       "targetPort": "input"
     },
     {
-      "id": "edge_27",
+      "id": "edge_23",
       "sourceNodeId": "isHandled",
       "sourcePort": "true",
       "targetNodeId": "endHandled",
       "targetPort": "input"
     },
     {
-      "id": "edge_28",
+      "id": "edge_24",
       "sourceNodeId": "isHandled",
-      "sourcePort": "false",
-      "targetNodeId": "noAccess",
-      "targetPort": "input"
-    },
-    {
-      "id": "edge_29",
-      "sourceNodeId": "noAccess",
       "sourcePort": "false",
       "targetNodeId": "askText",
       "targetPort": "input"
     },
     {
-      "id": "edge_35",
+      "id": "edge_30",
       "sourceNodeId": "askText",
       "sourcePort": "output",
       "targetNodeId": "closeIt",
       "targetPort": "input"
     },
     {
-      "id": "edge_36",
+      "id": "edge_31",
       "sourceNodeId": "closeIt",
       "sourcePort": "true",
       "targetNodeId": "endClosed",
       "targetPort": "input"
     },
     {
-      "id": "edge_37",
+      "id": "edge_32",
       "sourceNodeId": "closeIt",
       "sourcePort": "false",
       "targetNodeId": "needScreen",
       "targetPort": "input"
     },
     {
-      "id": "edge_38",
+      "id": "edge_33",
       "sourceNodeId": "needScreen",
       "sourcePort": "true",
       "targetNodeId": "askScreen",
       "targetPort": "input"
     },
     {
-      "id": "edge_46",
+      "id": "edge_41",
       "sourceNodeId": "askScreen",
       "sourcePort": "output",
       "targetNodeId": "route",
       "targetPort": "input"
     },
     {
-      "id": "edge_47",
+      "id": "edge_42",
       "sourceNodeId": "needScreen",
       "sourcePort": "false",
       "targetNodeId": "route",
       "targetPort": "input"
     },
     {
-      "id": "edge_48",
+      "id": "edge_43",
       "sourceNodeId": "route",
       "sourcePort": "success",
       "targetNodeId": "findOwner",
       "targetPort": "input"
     },
     {
-      "id": "edge_49",
+      "id": "edge_44",
       "sourceNodeId": "findOwner",
       "sourcePort": "success",
       "targetNodeId": "canFix",
       "targetPort": "input"
     },
     {
-      "id": "edge_50",
+      "id": "edge_45",
       "sourceNodeId": "canFix",
       "sourcePort": "true",
       "targetNodeId": "dispatch",
       "targetPort": "input"
     },
     {
-      "id": "edge_51",
+      "id": "edge_46",
       "sourceNodeId": "dispatch",
       "sourcePort": "default",
       "targetNodeId": "waitForFix",
       "targetPort": "input"
     },
     {
-      "id": "edge_59",
+      "id": "edge_54",
       "sourceNodeId": "waitForFix",
       "sourcePort": "output",
       "targetNodeId": "byResult",
       "targetPort": "input"
     },
     {
-      "id": "edge_60",
+      "id": "edge_55",
       "sourceNodeId": "byResult",
       "sourcePort": "case-case_1",
       "targetNodeId": "reviewFix",
       "targetPort": "input"
     },
     {
-      "id": "edge_70",
+      "id": "edge_65",
       "sourceNodeId": "reviewFix",
       "sourcePort": "output",
       "targetNodeId": "reviewed",
       "targetPort": "input"
     },
     {
-      "id": "edge_71",
+      "id": "edge_66",
       "sourceNodeId": "reviewed",
       "sourcePort": "true",
       "targetNodeId": "endReviewed",
       "targetPort": "input"
     },
     {
-      "id": "edge_72",
+      "id": "edge_67",
       "sourceNodeId": "byResult",
       "sourcePort": "case-case_2",
       "targetNodeId": "tracked",
       "targetPort": "input"
     },
     {
-      "id": "edge_77",
+      "id": "edge_72",
       "sourceNodeId": "tracked",
       "sourcePort": "output",
       "targetNodeId": "onGitHub",
       "targetPort": "input"
     },
     {
-      "id": "edge_78",
+      "id": "edge_73",
       "sourceNodeId": "onGitHub",
       "sourcePort": "true",
       "targetNodeId": "endTracked",
       "targetPort": "input"
     },
     {
-      "id": "edge_79",
+      "id": "edge_74",
       "sourceNodeId": "byResult",
       "sourcePort": "default",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_80",
+      "id": "edge_75",
       "sourceNodeId": "canFix",
       "sourcePort": "false",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_81",
+      "id": "edge_76",
       "sourceNodeId": "explain",
       "sourcePort": "success",
       "targetNodeId": "tellPerson",
       "targetPort": "input"
     },
     {
-      "id": "edge_82",
+      "id": "edge_77",
       "sourceNodeId": "tellPerson",
       "sourcePort": "outcome-done",
       "targetNodeId": "endTold",
       "targetPort": "input"
     },
     {
-      "id": "edge_83",
+      "id": "edge_78",
       "sourceNodeId": "check",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_84",
+      "id": "edge_79",
       "sourceNodeId": "config",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_85",
+      "id": "edge_80",
       "sourceNodeId": "onIt",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_86",
-      "sourceNodeId": "noAccess",
-      "sourcePort": "true",
-      "targetNodeId": "explain",
-      "targetPort": "input"
-    },
-    {
-      "id": "edge_87",
+      "id": "edge_81",
       "sourceNodeId": "askText",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_88",
+      "id": "edge_82",
       "sourceNodeId": "askScreen",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_89",
+      "id": "edge_83",
       "sourceNodeId": "route",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_90",
+      "id": "edge_84",
       "sourceNodeId": "findOwner",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_91",
+      "id": "edge_85",
       "sourceNodeId": "dispatch",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_92",
+      "id": "edge_86",
       "sourceNodeId": "waitForFix",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_93",
+      "id": "edge_87",
       "sourceNodeId": "reviewFix",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_94",
+      "id": "edge_88",
       "sourceNodeId": "reviewed",
       "sourcePort": "false",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_95",
+      "id": "edge_89",
       "sourceNodeId": "tracked",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_96",
+      "id": "edge_90",
       "sourceNodeId": "onGitHub",
       "sourcePort": "false",
       "targetNodeId": "explain",
@@ -5806,6 +5757,123 @@
       }
     },
     {
+      "nodeType": "core.datafabric.read",
+      "version": "1.4",
+      "category": "data",
+      "description": "Query one or more entity records from Data Fabric",
+      "tags": [
+        "datafabric",
+        "entity",
+        "data",
+        "read",
+        "query"
+      ],
+      "sortOrder": 35,
+      "display": {
+        "label": "Query entity records",
+        "icon": "layers-arrow-up-right"
+      },
+      "handleConfiguration": [
+        {
+          "position": "left",
+          "handles": [
+            {
+              "id": "input",
+              "type": "target",
+              "handleType": "input"
+            }
+          ]
+        },
+        {
+          "position": "right",
+          "handles": [
+            {
+              "id": "output",
+              "type": "source",
+              "handleType": "output"
+            }
+          ]
+        }
+      ],
+      "model": {
+        "type": "bpmn:Task",
+        "debug": {
+          "runtime": "bpmnEngine"
+        }
+      },
+      "runtimeConstraints": {
+        "exclude": [
+          "api-function"
+        ]
+      },
+      "inputDefinition": {
+        "type": "object",
+        "properties": {
+          "entityConfig": {
+            "type": "object",
+            "properties": {
+              "entityName": {
+                "type": "string",
+                "minLength": 1,
+                "errorMessage": "An entity must be selected"
+              },
+              "resultMode": {
+                "type": "string",
+                "enum": [
+                  "single",
+                  "multiple"
+                ],
+                "description": "Whether the node queries one record or a list of records",
+                "errorMessage": "Choose whether to query one record or multiple records"
+              }
+            },
+            "required": [
+              "entityName"
+            ],
+            "errorMessage": {
+              "required": "An entity must be selected"
+            }
+          }
+        },
+        "required": [
+          "entityConfig"
+        ]
+      },
+      "inputDefaults": {
+        "entityConfig": {
+          "resultMode": "single"
+        }
+      },
+      "outputDefinition": {
+        "output": {
+          "type": "jsonSchema",
+          "description": "Entity record queried by this node, or the matching records under \"results\"",
+          "source": "=response",
+          "var": "output"
+        }
+      },
+      "form": {
+        "id": "read-entity-properties",
+        "title": "Query entity records configuration",
+        "sections": [
+          {
+            "id": "entity-config",
+            "title": "Entity configuration",
+            "collapsible": true,
+            "defaultExpanded": true,
+            "fields": [
+              {
+                "name": "inputs.entityConfig",
+                "type": "custom",
+                "component": "entity-config",
+                "label": ""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "nodeType": "core.logic.decision",
       "version": "1.4",
       "category": "control-flow",
@@ -5918,123 +5986,6 @@
                 "type": "text",
                 "label": "False branch label",
                 "description": "This label appears on the false branch."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "nodeType": "core.datafabric.read",
-      "version": "1.4",
-      "category": "data",
-      "description": "Query one or more entity records from Data Fabric",
-      "tags": [
-        "datafabric",
-        "entity",
-        "data",
-        "read",
-        "query"
-      ],
-      "sortOrder": 35,
-      "display": {
-        "label": "Query entity records",
-        "icon": "layers-arrow-up-right"
-      },
-      "handleConfiguration": [
-        {
-          "position": "left",
-          "handles": [
-            {
-              "id": "input",
-              "type": "target",
-              "handleType": "input"
-            }
-          ]
-        },
-        {
-          "position": "right",
-          "handles": [
-            {
-              "id": "output",
-              "type": "source",
-              "handleType": "output"
-            }
-          ]
-        }
-      ],
-      "model": {
-        "type": "bpmn:Task",
-        "debug": {
-          "runtime": "bpmnEngine"
-        }
-      },
-      "runtimeConstraints": {
-        "exclude": [
-          "api-function"
-        ]
-      },
-      "inputDefinition": {
-        "type": "object",
-        "properties": {
-          "entityConfig": {
-            "type": "object",
-            "properties": {
-              "entityName": {
-                "type": "string",
-                "minLength": 1,
-                "errorMessage": "An entity must be selected"
-              },
-              "resultMode": {
-                "type": "string",
-                "enum": [
-                  "single",
-                  "multiple"
-                ],
-                "description": "Whether the node queries one record or a list of records",
-                "errorMessage": "Choose whether to query one record or multiple records"
-              }
-            },
-            "required": [
-              "entityName"
-            ],
-            "errorMessage": {
-              "required": "An entity must be selected"
-            }
-          }
-        },
-        "required": [
-          "entityConfig"
-        ]
-      },
-      "inputDefaults": {
-        "entityConfig": {
-          "resultMode": "single"
-        }
-      },
-      "outputDefinition": {
-        "output": {
-          "type": "jsonSchema",
-          "description": "Entity record queried by this node, or the matching records under \"results\"",
-          "source": "=response",
-          "var": "output"
-        }
-      },
-      "form": {
-        "id": "read-entity-properties",
-        "title": "Query entity records configuration",
-        "sections": [
-          {
-            "id": "entity-config",
-            "title": "Entity configuration",
-            "collapsible": true,
-            "defaultExpanded": true,
-            "fields": [
-              {
-                "name": "inputs.entityConfig",
-                "type": "custom",
-                "component": "entity-config",
-                "label": ""
               }
             ]
           }
@@ -9771,9 +9722,6 @@
                 },
                 "folderId": {
                   "type": "string"
-                },
-                "packageId": {
-                  "type": "string"
                 }
               }
             },
@@ -9819,7 +9767,7 @@
             }
           },
           "inputs": {
-            "script": "\n  // Anyone who knows the webhook address can send a message, so nothing in it is trusted: it only\n  // says which job to look up. A message that cannot be read looks up a job that does not exist.\n  let e = Object.create(null);\n  try { e = JSON.parse($vars.checkStart.output.message) || e; } catch (x) { /* not JSON: e stays empty */ }\n  const key = String((e.Job || {}).Key || \"\");\n  const folder = String(e.OrganizationUnitId || \"\");\n  const packageId = ((e.Job || {}).Release || {}).ProcessKey;\n  return {\n    jobKey: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key) ? key.toLowerCase() : \"00000000-0000-0000-0000-000000000000\",\n    folderId: /^\\d{1,15}$/.test(folder) ? folder : \"0\",\n    // Only used when Orchestrator does not let the flow see the job. The message has no process name.\n    // Half a character pair, which no real name has, would break the address of a search.\n    packageId: typeof packageId === \"string\" ? packageId.replace(/[\\ud800-\\udfff]/g, \"\").trim().slice(0, 100) : \"\",\n  };\n"
+            "script": "\n  // Anyone who knows the webhook address can send a message, so nothing in it is trusted: it only\n  // says which job to look up. A message that cannot be read looks up a job that does not exist.\n  let e = Object.create(null);\n  try { e = JSON.parse($vars.checkStart.output.message) || e; } catch (x) { /* not JSON: e stays empty */ }\n  const key = String((e.Job || {}).Key || \"\");\n  const folder = String(e.OrganizationUnitId || \"\");\n  return {\n    jobKey: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key) ? key.toLowerCase() : \"00000000-0000-0000-0000-000000000000\",\n    folderId: /^\\d{1,15}$/.test(folder) ? folder : \"0\",\n  };\n"
           }
         },
         {
@@ -10415,9 +10363,6 @@
                 "known": {
                   "type": "boolean"
                 },
-                "unseen": {
-                  "type": "boolean"
-                },
                 "jobKey": {
                   "type": "string"
                 },
@@ -10492,7 +10437,7 @@
             }
           },
           "inputs": {
-            "script": "\n  const ev = $vars.readEvent.output;\n  // Orchestrator's own record of the job, or null when there is no such failed job.\n  let job      = null;\n  let unseen = false;\n  if ($vars.lookupJob?.error) {\n    const problem = $vars.lookupJob?.output || {};\n    const status = Number(problem.status || 0);\n    // Orchestrator itself says 400, 403 or 404: the folder does not exist, or the flow may not see it.\n    // The same status without Orchestrator's answer comes from the connection, and that needs a person.\n    const answered = problem.message === \"Received failure from vendor system\";\n    if (!answered || (status !== 400 && status !== 403 && status !== 404)) {\n      throw new Error(\"Orchestrator did not return job \" + ev.jobKey + \" (\" + (status || \"no status\") + \"). \"\n        + [problem.message, problem.detail].filter(Boolean).join(\" · \").slice(0, 600));\n    }\n    unseen = true;\n  } else {\n    job = $vars.lookupJob?.output.body.value[0] || null;\n  }\n  const known = job !== null && job.State === \"Faulted\";\n  const processName = known ? String(job.ReleaseName) : unseen ? ev.packageId : \"\";\n  const time = Date.parse(known ? String(job.EndTime) : \"\");\n  const end = isNaN(time) ? Date.now() : time;\n  const quoted = \"'\" + processName.replace(/'/g, \"''\") + \"'\";\n  // Orchestrator hands the search for tasks on to another service and decodes it on the way, so an & or #\n  // breaks it, also when encoded. Only the parts of the name without such characters are searched for, the\n  // five longest. The number in the title then decides.\n  const inTitle = (\": \" + processName + \", \").split(/[!-&*+\\/;-@[-^`{-~]+/).filter((x) => x.trim() !== \"\")\n    .sort((x, y) => y.length - x.length).slice(0, 5)\n    .map((x) => \" and contains(Title, '\" + x.replace(/'/g, \"''\") + \"')\").join(\"\");\n  return {\n    known: known,\n    unseen: unseen,\n    jobKey: ev.jobKey,\n    jobId: known ? Number(job.Id) : 0,\n    folderId: ev.folderId,\n    processName: processName,\n    // What a person reads: one process can run in several folders, each with its own accounts.\n    place: processName + \", folder \" + String((known && job.OrganizationUnitFullyQualifiedName) || ev.folderId),\n    processKey: known ? String((job.Release && job.Release.ProcessKey) || job.ReleaseName) : \"\",\n    error: known ? String(job.Info || \"Orchestrator has no error text for this job.\") : unseen ? \"FaultTriage cannot see folder \" + ev.folderId + \".\" : \"\",\n    faultedAt: new Date(end).toISOString(),\n    // Encoded, because the Orchestrator connection passes query values on as they are: an & in the name of\n    // a process would cut the filter off.\n    faultsFilter: encodeURIComponent(\"State eq 'Faulted' and ReleaseName eq \" + quoted\n      + \" and EndTime le \" + new Date(end).toISOString() + \" and EndTime ge \" + new Date(end - 7 * 864e5).toISOString()),\n    // A task that nobody closed in 3 days no longer hides its fault: it may be forgotten.\n    tasksFilter: encodeURIComponent(\"Status ne 'Completed'\" + inTitle + \" and CreationTime ge \" + new Date(end - 3 * 864e5).toISOString()),\n  };\n"
+            "script": "\n  const ev = $vars.readEvent.output;\n  // Orchestrator's own record of the job, or null when there is no such failed job.\n  let job      = null;\n  if ($vars.lookupJob?.error) {\n    const problem = $vars.lookupJob?.output || {};\n    const status = Number(problem.status || 0);\n    // Orchestrator itself says 400, 403 or 404: the folder does not exist, or the flow may not see it. That\n    // counts as an unknown job. The same status from the connection stops every fault, so it needs a person.\n    const answered = problem.message === \"Received failure from vendor system\";\n    if (!answered || (status !== 400 && status !== 403 && status !== 404)) {\n      throw new Error(\"Orchestrator did not return job \" + ev.jobKey + \" (\" + (status || \"no status\") + \"). \"\n        + [problem.message, problem.detail].filter(Boolean).join(\" · \").slice(0, 600));\n    }\n  } else {\n    job = $vars.lookupJob?.output.body.value[0] || null;\n  }\n  const known = job !== null && job.State === \"Faulted\";\n  const processName = known ? String(job.ReleaseName) : \"\";\n  const time = Date.parse(known ? String(job.EndTime) : \"\");\n  const end = isNaN(time) ? Date.now() : time;\n  const quoted = \"'\" + processName.replace(/'/g, \"''\") + \"'\";\n  // Orchestrator hands the search for tasks on to another service and decodes it on the way, so an & or #\n  // breaks it, also when encoded. Only the parts of the name without such characters are searched for, the\n  // five longest. The number in the title then decides.\n  const inTitle = (\": \" + processName + \", \").split(/[!-&*+\\/;-@[-^`{-~]+/).filter((x) => x.trim() !== \"\")\n    .sort((x, y) => y.length - x.length).slice(0, 5)\n    .map((x) => \" and contains(Title, '\" + x.replace(/'/g, \"''\") + \"')\").join(\"\");\n  return {\n    known: known,\n    jobKey: ev.jobKey,\n    jobId: known ? Number(job.Id) : 0,\n    folderId: ev.folderId,\n    processName: processName,\n    // What a person reads: one process can run in several folders, each with its own accounts.\n    place: processName + \", folder \" + String((known && job.OrganizationUnitFullyQualifiedName) || ev.folderId),\n    processKey: known ? String((job.Release && job.Release.ProcessKey) || job.ReleaseName) : \"\",\n    error: known ? String(job.Info || \"Orchestrator has no error text for this job.\") : \"\",\n    faultedAt: new Date(end).toISOString(),\n    // Encoded, because the Orchestrator connection passes query values on as they are: an & in the name of\n    // a process would cut the filter off.\n    faultsFilter: encodeURIComponent(\"State eq 'Faulted' and ReleaseName eq \" + quoted\n      + \" and EndTime le \" + new Date(end).toISOString() + \" and EndTime ge \" + new Date(end - 7 * 864e5).toISOString()),\n    // A task that nobody closed in 3 days no longer hides its fault: it may be forgotten.\n    tasksFilter: encodeURIComponent(\"Status ne 'Completed'\" + inTitle + \" and CreationTime ge \" + new Date(end - 3 * 864e5).toISOString()),\n  };\n"
           }
         },
         {
@@ -10533,16 +10478,6 @@
               },
               "var": "known"
             },
-            "unseen": {
-              "type": "boolean",
-              "description": "",
-              "source": {
-                "type": "jsExpression",
-                "expression": "$vars.facts.output.unseen",
-                "fieldType": "boolean"
-              },
-              "var": "unseen"
-            },
             "fault": {
               "type": "object",
               "description": "",
@@ -10572,7 +10507,7 @@
           "display": {},
           "inputs": {
             "color": "white",
-            "content": "**The webhook message isn't trusted.** It only says which job to look up.\n\nIf the job is unknown or did not fail, the flow ends. If the flow may not see the job's folder, it goes on only for a process in FaultTriageConfig. If Orchestrator itself fails, a person gets a task."
+            "content": "**The webhook message isn't trusted.** It only says which job to look up.\n\nIf the job is unknown, did not fail or is in a folder that the flow may not see, the flow ends. If Orchestrator itself fails, a person gets a task."
           }
         }
       ],
@@ -10625,12 +10560,6 @@
           {
             "id": "known",
             "name": "known",
-            "direction": "out",
-            "type": "boolean"
-          },
-          {
-            "id": "unseen",
-            "name": "unseen",
             "direction": "out",
             "type": "boolean"
           },
@@ -10833,15 +10762,6 @@
             }
           },
           {
-            "id": "end.unseen",
-            "type": "boolean",
-            "description": "",
-            "binding": {
-              "nodeId": "end",
-              "outputId": "unseen"
-            }
-          },
-          {
             "id": "end.fault",
             "type": "object",
             "description": "",
@@ -10894,85 +10814,13 @@
           "inputs": {}
         },
         {
-          "id": "byPackage",
-          "type": "core.logic.decision",
-          "typeVersion": "1.4",
-          "ui": {
-            "position": {
-              "x": 448,
-              "y": 144
-            },
-            "size": {
-              "width": 96,
-              "height": 96
-            },
-            "collapsed": false,
-            "placeholder": {
-              "x": 448,
-              "y": 144
-            }
-          },
-          "display": {
-            "label": "Only the package is known?",
-            "icon": "trending-up-down"
-          },
-          "model": {
-            "type": "bpmn:InclusiveGateway"
-          },
-          "outputs": {},
-          "inputs": {
-            "trueLabel": "True",
-            "falseLabel": "False",
-            "expression": "$vars.configStart.output.unseen === true"
-          }
-        },
-        {
-          "id": "allRows",
-          "type": "core.datafabric.read",
-          "typeVersion": "1.4",
-          "ui": {
-            "position": {
-              "x": 640,
-              "y": 128
-            },
-            "size": {
-              "width": 96,
-              "height": 96
-            },
-            "collapsed": false,
-            "placeholder": {
-              "x": 640,
-              "y": 128
-            }
-          },
-          "display": {
-            "label": "Read all of FaultTriageConfig",
-            "icon": "layers-arrow-up-right"
-          },
-          "outputs": {
-            "output": {
-              "type": "jsonSchema",
-              "description": "Entity record queried by this node, or the matching records under \"results\"",
-              "source": "=response",
-              "var": "output"
-            }
-          },
-          "inputs": {
-            "entityConfig": {
-              "entityName": "FaultTriageConfig",
-              "resultMode": "multiple",
-              "_recordLimit": 1000
-            }
-          }
-        },
-        {
           "id": "configRows",
           "type": "core.datafabric.read",
           "typeVersion": "1.4",
           "ui": {
             "position": {
-              "x": 640,
-              "y": 320
+              "x": 448,
+              "y": 144
             },
             "size": {
               "width": 96,
@@ -10980,8 +10828,8 @@
             },
             "collapsed": false,
             "placeholder": {
-              "x": 640,
-              "y": 320
+              "x": 448,
+              "y": 144
             }
           },
           "display": {
@@ -11016,8 +10864,8 @@
           "typeVersion": "1.1",
           "ui": {
             "position": {
-              "x": 832,
-              "y": 128
+              "x": 640,
+              "y": 144
             },
             "size": {
               "width": 96,
@@ -11025,8 +10873,8 @@
             },
             "collapsed": false,
             "placeholder": {
-              "x": 832,
-              "y": 128
+              "x": 640,
+              "y": 144
             }
           },
           "display": {
@@ -11090,7 +10938,7 @@
             }
           },
           "inputs": {
-            "script": "\n  const unseen = $vars.configStart?.output?.unseen === true;\n  const rows = unseen ? $vars.allRows?.output?.results : $vars.configRows?.output?.results;\n  if (!Array.isArray(rows)) throw new Error(\"FaultTriageConfig returned no list.\");\n  // A cell that only looks filled counts as empty.\n  const text = (x     ) => String(x === undefined || x === null ? \"\" : x).trim();\n  // A package is called <process>, or <solution>.<type>.<process> when it comes from a solution, with dots for spaces.\n  const dotted = (x     ) => \".\" + text(x).toLowerCase().replace(/[\\s.]+/g, \".\");\n  const ours = (r     ) => text(r.processName) !== \"\" && dotted($vars.configStart.output.processName).endsWith(dotted(r.processName));\n  return { results: (unseen ? rows.filter(ours) : rows).map((r     ) => ({\n    appName: text(r.appName), appDescription: text(r.appDescription), platformOwner: text(r.platformOwner), credentialsOwner: text(r.credentialsOwner),\n    codeReviewer: text(r.codeReviewer), repo: text(r.repo), baseBranch: text(r.baseBranch),\n  })) };\n"
+            "script": "\n  const rows = $vars.configRows.output.results;\n  if (!Array.isArray(rows)) throw new Error(\"FaultTriageConfig returned no list.\");\n  // A cell that only looks filled counts as empty.\n  const text = (x     ) => String(x === undefined || x === null ? \"\" : x).trim();\n  return { results: rows.map((r     ) => ({\n    appName: text(r.appName), appDescription: text(r.appDescription), platformOwner: text(r.platformOwner), credentialsOwner: text(r.credentialsOwner),\n    codeReviewer: text(r.codeReviewer), repo: text(r.repo), baseBranch: text(r.baseBranch),\n  })) };\n"
           }
         },
         {
@@ -11099,8 +10947,8 @@
           "typeVersion": "1.0.0",
           "ui": {
             "position": {
-              "x": 1024,
-              "y": 128
+              "x": 832,
+              "y": 144
             },
             "size": {
               "width": 96,
@@ -11108,8 +10956,8 @@
             },
             "collapsed": false,
             "placeholder": {
-              "x": 1024,
-              "y": 128
+              "x": 832,
+              "y": 144
             }
           },
           "display": {
@@ -11139,39 +10987,18 @@
           "id": "edge_7",
           "sourceNodeId": "configStart",
           "sourcePort": "output",
-          "targetNodeId": "byPackage",
-          "targetPort": "input"
-        },
-        {
-          "id": "edge_8",
-          "sourceNodeId": "byPackage",
-          "sourcePort": "true",
-          "targetNodeId": "allRows",
-          "targetPort": "input"
-        },
-        {
-          "id": "edge_9",
-          "sourceNodeId": "byPackage",
-          "sourcePort": "false",
           "targetNodeId": "configRows",
           "targetPort": "input"
         },
         {
-          "id": "edge_10",
-          "sourceNodeId": "allRows",
-          "sourcePort": "output",
-          "targetNodeId": "configList",
-          "targetPort": "input"
-        },
-        {
-          "id": "edge_11",
+          "id": "edge_8",
           "sourceNodeId": "configRows",
           "sourcePort": "output",
           "targetNodeId": "configList",
           "targetPort": "input"
         },
         {
-          "id": "edge_12",
+          "id": "edge_9",
           "sourceNodeId": "configList",
           "sourcePort": "success",
           "targetNodeId": "end2",
@@ -11188,13 +11015,6 @@
             "triggerNodeId": "configStart"
           },
           {
-            "id": "unseen",
-            "name": "unseen",
-            "direction": "in",
-            "type": "boolean",
-            "triggerNodeId": "configStart"
-          },
-          {
             "id": "rows",
             "name": "rows",
             "direction": "out",
@@ -11208,15 +11028,6 @@
             "description": "Data passed when manually triggering the workflow.",
             "binding": {
               "nodeId": "configStart",
-              "outputId": "output"
-            }
-          },
-          {
-            "id": "allRows.output",
-            "type": "jsonSchema",
-            "description": "Entity record queried by this node, or the matching records under \"results\"",
-            "binding": {
-              "nodeId": "allRows",
               "outputId": "output"
             }
           },
@@ -11884,7 +11695,6 @@
                 "primaryKeyName": ""
               }
             },
-            "errorHandlingEnabled": true,
             "retryEnabled": true,
             "retryMaxCount": 2,
             "retryInitialDelay": "PT1M",
@@ -11898,7 +11708,7 @@
           "ui": {
             "position": {
               "x": 640,
-              "y": 128
+              "y": 144
             },
             "size": {
               "width": 96,
@@ -11907,7 +11717,7 @@
             "collapsed": false,
             "placeholder": {
               "x": 640,
-              "y": 128
+              "y": 144
             }
           },
           "display": {
@@ -12452,7 +12262,7 @@
           "ui": {
             "position": {
               "x": 832,
-              "y": 128
+              "y": 144
             },
             "size": {
               "width": 96,
@@ -12461,7 +12271,7 @@
             "collapsed": false,
             "placeholder": {
               "x": 832,
-              "y": 128
+              "y": 144
             }
           },
           "display": {
@@ -12546,7 +12356,7 @@
             }
           },
           "inputs": {
-            "script": "\n  const f = $vars.onItStart.output.fault;\n  // The part of an error that stays the same when the fault comes back: the exception, the next line\n  // of its message and the place, without ids, dates, times and long numbers. Short numbers stay,\n  // because HTTP 401 and HTTP 503 are different faults. uipath-autofix tells faults apart by the same\n  // parts (canonicalInfo in triage/src/signature.ts). Change both together.\n  const essence = (info        ) => {\n    const lines = info.split(/\\r?\\n/);\n    const first = lines.findIndex((l) => /^\\s*[A-Za-z_][\\w.`]*(Exception|Error)\\b[^:]*:/.test(l));\n    const activities = lines.filter((l) => /^\\s*at [^\\s\"(][^\"(]*\".*\"\\s*$/.test(l));\n    // The robot runs a coded workflow inside an activity of its own: at MainActivityChild \"Main\".\n    const inCode = activities.length === 0 || activities.some((l) => /^\\s*at \\S+ActivityChild \"/.test(l));\n    const code = inCode ? codePlace(lines) : [];\n    if (first < 0 && activities.length === 0) return info;\n    if (first < 0) return code.concat(inCode ? lines.filter((l) => l.trim() !== \"\").slice(0, 1) : [], activities).join(\"\\n\");\n    // \"Validation failed:\" says nothing without its next line. Data such as JSON, and a long id, differ each time.\n    const next = lines.slice(first + 1).filter((l) => l.trim() !== \"\").slice(0, 1).filter((l) => !/^\\s*(at |File \"|---|[{[<])/.test(l))\n      .map((l) => l.replace(/\\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\b/gi, \"<id>\").replace(/\\b(?=[A-Za-z_]*\\d[\\d_]*[A-Za-z][A-Za-z_]*\\d)\\w{8,}\\b/g, \"<id>\"));\n    // That line comes last: a long one must not push the activities out of what is compared.\n    return code.concat([lines[first]], activities, next).join(\"\\n\");\n  };\n  // Code has no activity names. The innermost function of the project's own code tells two faults with\n  // the same message apart. The path and the line number are left out: they change with each version.\n  const codePlace = (lines          ) => {\n    const calls = lines.filter((l) => /^\\s*at [^\\s\"(][^\"(]*\\(/.test(l) && !/node_modules|node:|\\(<anonymous>\\)/.test(l));\n    const own = calls.filter((l) => !/^\\s*at (System|Microsoft|UiPath|Newtonsoft|CallSite)\\./.test(l));\n    // .NET knows the file of the project's own code, but not that of a library.\n    const call = own.find((l) => / in .+:line \\d+\\s*$/.test(l)) || own[0] || calls[0];\n    if (call !== undefined) return [call.slice(0, call.indexOf(\"(\")).trim().replace(/\\bNamespace_\\w+/, \"Namespace\")];\n    const python = lines.filter((l) => /^\\s*File \"[^\"]+\", line \\d+/.test(l)).reverse();\n    const frame = python.find((l) => !/site-packages|dist-packages|[\\\\/]lib[\\\\/]python|[\\\\/]python\\d+[\\\\/]lib[\\\\/]|\"</i.test(l)) || python[0];\n    return frame === undefined ? [] : [frame.trim().replace(/^File \".*?([^\"\\\\/]+)\", line \\d+/, \"$1\")];\n  };\n  const stable = (info        ) => essence(info).toLowerCase()\n    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, \"<id>\")\n    .replace(/\\d{4}-\\d{2}-\\d{2}([t ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?z?/g, \"<date>\")\n    .replace(/\\b\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}\\b/g, \"<date>\")\n    .replace(/\\b\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?\\b/g, \"<time>\")\n    .replace(/\\b0x[0-9a-f]+\\b/g, \"<hex>\")\n    .replace(/\\d{4,}/g, \"<n>\")\n    .replace(/\\s+/g, \" \").trim().slice(0, 500);\n  // The fault number: equal faults of one process in one folder get the same one. It is in every task\n  // title. The folder counts, because the same process in another folder may have other accounts.\n  const numberOf = (info        ) => {\n    const text = f.processName + \"\\n\" + f.folderId + \"\\n\" + stable(info);\n    let h = 0x811c9dc5;\n    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;\n    return (\"000000\" + h.toString(36)).slice(-6);\n  };\n  const quarter = (iso        ) => Math.floor(Date.parse(iso) / 9e5);\n\n  // Without access to the folder there are no earlier faults to read: only an open task counts then.\n  if ($vars.readFaults.error && f.unseen !== true) {\n    const problem = $vars.readFaults.output || {};\n    throw new Error(\"Orchestrator did not return the earlier faults (\" + (problem.status || \"no status\") + \"). \"\n      + [problem.message, problem.detail].filter(Boolean).join(\" · \").slice(0, 600));\n  }\n  const number = numberOf(f.error);\n  const others = (f.unseen === true ? [] : $vars.readFaults.output.body.value)\n    .filter((j     ) => j.Key !== f.jobKey && j.EndTime)\n    .map((j     ) => ({ id: Number(j.Id), end: String(j.EndTime), info: String(j.Info || \"Orchestrator has no error text for this job.\") }))\n    .map((j     ) => ({ ...j, number: numberOf(j.info) }));\n  const open           = $vars.readTasks.output.body.value\n    .map((t     ) => (/\\(#([0-9a-z]{6})\\)\\s*$/.exec(String(t.Title)) || [\"\", \"\"])[1])\n    .filter((n        ) => n !== \"\");\n\n  // Same burst: failed earlier in the same quarter of an hour. The first one in a quarter goes on.\n  const now = Date.parse(f.faultedAt);\n  const burst = others.filter((o     ) => quarter(o.end) === quarter(f.faultedAt)\n    && (Date.parse(o.end) < now || (Date.parse(o.end) === now && o.id < f.jobId)));\n  const inBurst = burst.some((o     ) => o.number === number);\n  const withSomeone = open.indexOf(number) >= 0;\n\n  // Differently worded faults that Jev may compare with: one example per fault number, from this\n  // burst or with an open task. Only the full error texts tell them apart, not the task titles.\n  const seen           = [];\n  const candidates = burst.concat(others.filter((o     ) => open.indexOf(o.number) >= 0))\n    .filter((o     ) => o.number !== number && seen.indexOf(o.number) < 0 && seen.push(o.number) > 0)\n    .slice(0, 5);\n  const names = candidates.map((_     , i        ) => \"earlier_\" + (i + 1));\n\n  const firstLine = (f.error.split(/\\r?\\n/).find((l) => l.trim() !== \"\") || \"no error text\").trim()\n    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[EMAIL]\").replace(/\\s+/g, \" \");\n  const short = firstLine.length > 70 ? firstLine.slice(0, 69).trim() + \"…\" : firstLine;\n  return {\n    number: number,\n    // Ends every task title. readTasks finds the open tasks of a process by it.\n    title: f.processName + \", \" + short + \" (#\" + number + \")\",\n    quiet: inBurst || withSomeone,\n    reason: withSomeone ? \"A task for this fault is still open.\" : inBurst ? \"The same fault already failed in this quarter of an hour.\" : \"\",\n    askSame: !inBurst && !withSomeone && $vars.onItStart.output.sameFault > 0 && candidates.length > 0,\n    state: Object.assign({ process: f.processName, new_error: f.error.slice(0, 2000) },\n      Object.fromEntries(candidates.map((c     , i        ) => [names[i], c.info.slice(0, 2000)]))),\n    numbers: Object.fromEntries(candidates.map((c     , i        ) => [names[i], c.number])),\n    questions: Object.fromEntries(names.map((n        ) => [n, {\n      type: \"noul\",\n      instructions: \"`new_error` and `\" + n + \"` come from two runs of the same robot process. Do both runs fail because of the same underlying problem, so that solving it once would stop both errors?\",\n      criteria: {\n        true: \"One problem explains both errors, even when the wording, the step or the values differ. Example: the same system is down, the same password has expired, or the same line of code fails.\",\n        false: \"They are separate problems that each need their own solution, even when the error type or the wording is alike. Example: the same exception at two unrelated steps.\",\n      },\n    }])),\n  };\n"
+            "script": "\n  const f = $vars.onItStart.output.fault;\n  // The part of an error that stays the same when the fault comes back: the exception, the next line\n  // of its message and the place, without ids, dates, times and long numbers. Short numbers stay,\n  // because HTTP 401 and HTTP 503 are different faults. uipath-autofix tells faults apart by the same\n  // parts (canonicalInfo in triage/src/signature.ts). Change both together.\n  const essence = (info        ) => {\n    const lines = info.split(/\\r?\\n/);\n    const first = lines.findIndex((l) => /^\\s*[A-Za-z_][\\w.`]*(Exception|Error)\\b[^:]*:/.test(l));\n    const activities = lines.filter((l) => /^\\s*at [^\\s\"(][^\"(]*\".*\"\\s*$/.test(l));\n    // The robot runs a coded workflow inside an activity of its own: at MainActivityChild \"Main\".\n    const inCode = activities.length === 0 || activities.some((l) => /^\\s*at \\S+ActivityChild \"/.test(l));\n    const code = inCode ? codePlace(lines) : [];\n    if (first < 0 && activities.length === 0) return info;\n    if (first < 0) return code.concat(inCode ? lines.filter((l) => l.trim() !== \"\").slice(0, 1) : [], activities).join(\"\\n\");\n    // \"Validation failed:\" says nothing without its next line. Data such as JSON, and a long id, differ each time.\n    const next = lines.slice(first + 1).filter((l) => l.trim() !== \"\").slice(0, 1).filter((l) => !/^\\s*(at |File \"|---|[{[<])/.test(l))\n      .map((l) => l.replace(/\\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\b/gi, \"<id>\").replace(/\\b(?=[A-Za-z_]*\\d[\\d_]*[A-Za-z][A-Za-z_]*\\d)\\w{8,}\\b/g, \"<id>\"));\n    // That line comes last: a long one must not push the activities out of what is compared.\n    return code.concat([lines[first]], activities, next).join(\"\\n\");\n  };\n  // Code has no activity names. The innermost function of the project's own code tells two faults with\n  // the same message apart. The path and the line number are left out: they change with each version.\n  const codePlace = (lines          ) => {\n    const calls = lines.filter((l) => /^\\s*at [^\\s\"(][^\"(]*\\(/.test(l) && !/node_modules|node:|\\(<anonymous>\\)/.test(l));\n    const own = calls.filter((l) => !/^\\s*at (System|Microsoft|UiPath|Newtonsoft|CallSite)\\./.test(l));\n    // .NET knows the file of the project's own code, but not that of a library.\n    const call = own.find((l) => / in .+:line \\d+\\s*$/.test(l)) || own[0] || calls[0];\n    if (call !== undefined) return [call.slice(0, call.indexOf(\"(\")).trim().replace(/\\bNamespace_\\w+/, \"Namespace\")];\n    const python = lines.filter((l) => /^\\s*File \"[^\"]+\", line \\d+/.test(l)).reverse();\n    const frame = python.find((l) => !/site-packages|dist-packages|[\\\\/]lib[\\\\/]python|[\\\\/]python\\d+[\\\\/]lib[\\\\/]|\"</i.test(l)) || python[0];\n    return frame === undefined ? [] : [frame.trim().replace(/^File \".*?([^\"\\\\/]+)\", line \\d+/, \"$1\")];\n  };\n  const stable = (info        ) => essence(info).toLowerCase()\n    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, \"<id>\")\n    .replace(/\\d{4}-\\d{2}-\\d{2}([t ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)?z?/g, \"<date>\")\n    .replace(/\\b\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}\\b/g, \"<date>\")\n    .replace(/\\b\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?\\b/g, \"<time>\")\n    .replace(/\\b0x[0-9a-f]+\\b/g, \"<hex>\")\n    .replace(/\\d{4,}/g, \"<n>\")\n    .replace(/\\s+/g, \" \").trim().slice(0, 500);\n  // The fault number: equal faults of one process in one folder get the same one. It is in every task\n  // title. The folder counts, because the same process in another folder may have other accounts.\n  const numberOf = (info        ) => {\n    const text = f.processName + \"\\n\" + f.folderId + \"\\n\" + stable(info);\n    let h = 0x811c9dc5;\n    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;\n    return (\"000000\" + h.toString(36)).slice(-6);\n  };\n  const quarter = (iso        ) => Math.floor(Date.parse(iso) / 9e5);\n\n  const number = numberOf(f.error);\n  const others = $vars.readFaults.output.body.value\n    .filter((j     ) => j.Key !== f.jobKey && j.EndTime)\n    .map((j     ) => ({ id: Number(j.Id), end: String(j.EndTime), info: String(j.Info || \"Orchestrator has no error text for this job.\") }))\n    .map((j     ) => ({ ...j, number: numberOf(j.info) }));\n  const open           = $vars.readTasks.output.body.value\n    .map((t     ) => (/\\(#([0-9a-z]{6})\\)\\s*$/.exec(String(t.Title)) || [\"\", \"\"])[1])\n    .filter((n        ) => n !== \"\");\n\n  // Same burst: failed earlier in the same quarter of an hour. The first one in a quarter goes on.\n  const now = Date.parse(f.faultedAt);\n  const burst = others.filter((o     ) => quarter(o.end) === quarter(f.faultedAt)\n    && (Date.parse(o.end) < now || (Date.parse(o.end) === now && o.id < f.jobId)));\n  const inBurst = burst.some((o     ) => o.number === number);\n  const withSomeone = open.indexOf(number) >= 0;\n\n  // Differently worded faults that Jev may compare with: one example per fault number, from this\n  // burst or with an open task. Only the full error texts tell them apart, not the task titles.\n  const seen           = [];\n  const candidates = burst.concat(others.filter((o     ) => open.indexOf(o.number) >= 0))\n    .filter((o     ) => o.number !== number && seen.indexOf(o.number) < 0 && seen.push(o.number) > 0)\n    .slice(0, 5);\n  const names = candidates.map((_     , i        ) => \"earlier_\" + (i + 1));\n\n  const firstLine = (f.error.split(/\\r?\\n/).find((l) => l.trim() !== \"\") || \"no error text\").trim()\n    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}/g, \"[EMAIL]\").replace(/\\s+/g, \" \");\n  const short = firstLine.length > 70 ? firstLine.slice(0, 69).trim() + \"…\" : firstLine;\n  return {\n    number: number,\n    // Ends every task title. readTasks finds the open tasks of a process by it.\n    title: f.processName + \", \" + short + \" (#\" + number + \")\",\n    quiet: inBurst || withSomeone,\n    reason: withSomeone ? \"A task for this fault is still open.\" : inBurst ? \"The same fault already failed in this quarter of an hour.\" : \"\",\n    askSame: !inBurst && !withSomeone && $vars.onItStart.output.sameFault > 0 && candidates.length > 0,\n    state: Object.assign({ process: f.processName, new_error: f.error.slice(0, 2000) },\n      Object.fromEntries(candidates.map((c     , i        ) => [names[i], c.info.slice(0, 2000)]))),\n    numbers: Object.fromEntries(candidates.map((c     , i        ) => [names[i], c.number])),\n    questions: Object.fromEntries(names.map((n        ) => [n, {\n      type: \"noul\",\n      instructions: \"`new_error` and `\" + n + \"` come from two runs of the same robot process. Do both runs fail because of the same underlying problem, so that solving it once would stop both errors?\",\n      criteria: {\n        true: \"One problem explains both errors, even when the wording, the step or the values differ. Example: the same system is down, the same password has expired, or the same line of code fails.\",\n        false: \"They are separate problems that each need their own solution, even when the error type or the wording is alike. Example: the same exception at two unrelated steps.\",\n      },\n    }])),\n  };\n"
           }
         },
         {
@@ -12556,7 +12366,7 @@
           "ui": {
             "position": {
               "x": 1024,
-              "y": 128
+              "y": 144
             },
             "size": {
               "width": 96,
@@ -12565,7 +12375,7 @@
             "collapsed": false,
             "placeholder": {
               "x": 1024,
-              "y": 128
+              "y": 144
             }
           },
           "display": {
@@ -12589,7 +12399,7 @@
           "ui": {
             "position": {
               "x": 1216,
-              "y": 0
+              "y": 16
             },
             "size": {
               "width": 96,
@@ -12598,7 +12408,7 @@
             "collapsed": false,
             "placeholder": {
               "x": 1216,
-              "y": 0
+              "y": 16
             }
           },
           "display": {
@@ -12756,7 +12566,7 @@
           "ui": {
             "position": {
               "x": 1408,
-              "y": 16
+              "y": 32
             },
             "size": {
               "width": 96,
@@ -12765,7 +12575,7 @@
             "collapsed": false,
             "placeholder": {
               "x": 1408,
-              "y": 16
+              "y": 32
             }
           },
           "display": {
@@ -12845,7 +12655,7 @@
           "ui": {
             "position": {
               "x": 1600,
-              "y": 16
+              "y": 32
             },
             "size": {
               "width": 96,
@@ -12854,7 +12664,7 @@
             "collapsed": false,
             "placeholder": {
               "x": 1600,
-              "y": 16
+              "y": 32
             }
           },
           "display": {
@@ -12931,70 +12741,63 @@
       ],
       "edges": [
         {
-          "id": "edge_16",
+          "id": "edge_13",
           "sourceNodeId": "onItStart",
           "sourcePort": "output",
           "targetNodeId": "readFaults",
           "targetPort": "input"
         },
         {
-          "id": "edge_17",
+          "id": "edge_14",
           "sourceNodeId": "readFaults",
           "sourcePort": "default",
           "targetNodeId": "readTasks",
           "targetPort": "input"
         },
         {
-          "id": "edge_18",
+          "id": "edge_15",
           "sourceNodeId": "readTasks",
           "sourcePort": "default",
           "targetNodeId": "compare",
           "targetPort": "input"
         },
         {
-          "id": "edge_19",
+          "id": "edge_16",
           "sourceNodeId": "compare",
           "sourcePort": "success",
           "targetNodeId": "askSame",
           "targetPort": "input"
         },
         {
-          "id": "edge_20",
+          "id": "edge_17",
           "sourceNodeId": "askSame",
           "sourcePort": "true",
           "targetNodeId": "askSameFault",
           "targetPort": "input"
         },
         {
-          "id": "edge_21",
+          "id": "edge_18",
           "sourceNodeId": "askSameFault",
           "sourcePort": "output",
           "targetNodeId": "handled",
           "targetPort": "input"
         },
         {
-          "id": "edge_22",
+          "id": "edge_19",
           "sourceNodeId": "askSame",
           "sourcePort": "false",
           "targetNodeId": "handled",
           "targetPort": "input"
         },
         {
-          "id": "edge_23",
+          "id": "edge_20",
           "sourceNodeId": "handled",
           "sourcePort": "success",
           "targetNodeId": "end3",
           "targetPort": "input"
         },
         {
-          "id": "edge_24",
-          "sourceNodeId": "readFaults",
-          "sourcePort": "error",
-          "targetNodeId": "readTasks",
-          "targetPort": "input"
-        },
-        {
-          "id": "edge_25",
+          "id": "edge_21",
           "sourceNodeId": "askSameFault",
           "sourcePort": "error",
           "targetNodeId": "handled",
@@ -14442,35 +14245,35 @@
       ],
       "edges": [
         {
-          "id": "edge_30",
+          "id": "edge_25",
           "sourceNodeId": "askTextStart",
           "sourcePort": "output",
           "targetNodeId": "getLogs",
           "targetPort": "input"
         },
         {
-          "id": "edge_31",
+          "id": "edge_26",
           "sourceNodeId": "getLogs",
           "sourcePort": "default",
           "targetNodeId": "findShot",
           "targetPort": "input"
         },
         {
-          "id": "edge_32",
+          "id": "edge_27",
           "sourceNodeId": "findShot",
           "sourcePort": "success",
           "targetNodeId": "buildJev",
           "targetPort": "input"
         },
         {
-          "id": "edge_33",
+          "id": "edge_28",
           "sourceNodeId": "buildJev",
           "sourcePort": "success",
           "targetNodeId": "askJev",
           "targetPort": "input"
         },
         {
-          "id": "edge_34",
+          "id": "edge_29",
           "sourceNodeId": "askJev",
           "sourcePort": "output",
           "targetNodeId": "end4",
@@ -16721,49 +16524,49 @@
       ],
       "edges": [
         {
-          "id": "edge_39",
+          "id": "edge_34",
           "sourceNodeId": "askScreenStart",
           "sourcePort": "output",
           "targetNodeId": "findBucket",
           "targetPort": "input"
         },
         {
-          "id": "edge_40",
+          "id": "edge_35",
           "sourceNodeId": "findBucket",
           "sourcePort": "error",
           "targetNodeId": "endNoShot",
           "targetPort": "input"
         },
         {
-          "id": "edge_41",
+          "id": "edge_36",
           "sourceNodeId": "findBucket",
           "sourcePort": "default",
           "targetNodeId": "getShotLink",
           "targetPort": "input"
         },
         {
-          "id": "edge_42",
+          "id": "edge_37",
           "sourceNodeId": "getShotLink",
           "sourcePort": "default",
           "targetNodeId": "buildGemini",
           "targetPort": "input"
         },
         {
-          "id": "edge_43",
+          "id": "edge_38",
           "sourceNodeId": "buildGemini",
           "sourcePort": "success",
           "targetNodeId": "askGemini",
           "targetPort": "input"
         },
         {
-          "id": "edge_44",
+          "id": "edge_39",
           "sourceNodeId": "askGemini",
           "sourcePort": "default",
           "targetNodeId": "end5",
           "targetPort": "input"
         },
         {
-          "id": "edge_45",
+          "id": "edge_40",
           "sourceNodeId": "getShotLink",
           "sourcePort": "error",
           "targetNodeId": "endNoShot",
@@ -18581,49 +18384,49 @@
       ],
       "edges": [
         {
-          "id": "edge_52",
+          "id": "edge_47",
           "sourceNodeId": "waitForFixStart",
           "sourcePort": "output",
           "targetNodeId": "waitRun",
           "targetPort": "input"
         },
         {
-          "id": "edge_53",
+          "id": "edge_48",
           "sourceNodeId": "waitRun",
           "sourcePort": "start",
           "targetNodeId": "pause",
           "targetPort": "input"
         },
         {
-          "id": "edge_54",
+          "id": "edge_49",
           "sourceNodeId": "pause",
           "sourcePort": "output",
           "targetNodeId": "readRun",
           "targetPort": "input"
         },
         {
-          "id": "edge_55",
+          "id": "edge_50",
           "sourceNodeId": "readRun",
           "sourcePort": "default",
           "targetNodeId": "waitRun",
           "targetPort": "continue"
         },
         {
-          "id": "edge_56",
+          "id": "edge_51",
           "sourceNodeId": "waitRun",
           "sourcePort": "success",
           "targetNodeId": "readArtifacts",
           "targetPort": "input"
         },
         {
-          "id": "edge_57",
+          "id": "edge_52",
           "sourceNodeId": "readArtifacts",
           "sourcePort": "default",
           "targetNodeId": "runResult",
           "targetPort": "input"
         },
         {
-          "id": "edge_58",
+          "id": "edge_53",
           "sourceNodeId": "runResult",
           "sourcePort": "success",
           "targetNodeId": "end6",
@@ -21552,63 +21355,63 @@
       ],
       "edges": [
         {
-          "id": "edge_61",
+          "id": "edge_56",
           "sourceNodeId": "reviewFixStart",
           "sourcePort": "output",
           "targetNodeId": "readPr",
           "targetPort": "input"
         },
         {
-          "id": "edge_62",
+          "id": "edge_57",
           "sourceNodeId": "readPr",
           "sourcePort": "default",
           "targetNodeId": "mergeApproval",
           "targetPort": "input"
         },
         {
-          "id": "edge_63",
+          "id": "edge_58",
           "sourceNodeId": "mergeApproval",
           "sourcePort": "outcome-approve-merge",
           "targetNodeId": "merge",
           "targetPort": "input"
         },
         {
-          "id": "edge_64",
+          "id": "edge_59",
           "sourceNodeId": "mergeApproval",
           "sourcePort": "outcome-reject",
           "targetNodeId": "rejectNote",
           "targetPort": "input"
         },
         {
-          "id": "edge_65",
+          "id": "edge_60",
           "sourceNodeId": "rejectNote",
           "sourcePort": "success",
           "targetNodeId": "commentReject",
           "targetPort": "input"
         },
         {
-          "id": "edge_66",
+          "id": "edge_61",
           "sourceNodeId": "commentReject",
           "sourcePort": "default",
           "targetNodeId": "closePr",
           "targetPort": "input"
         },
         {
-          "id": "edge_67",
+          "id": "edge_62",
           "sourceNodeId": "merge",
           "sourcePort": "default",
           "targetNodeId": "endReview",
           "targetPort": "input"
         },
         {
-          "id": "edge_68",
+          "id": "edge_63",
           "sourceNodeId": "closePr",
           "sourcePort": "default",
           "targetNodeId": "endReview",
           "targetPort": "input"
         },
         {
-          "id": "edge_69",
+          "id": "edge_64",
           "sourceNodeId": "merge",
           "sourcePort": "error",
           "targetNodeId": "endReview",
@@ -22830,28 +22633,28 @@
       ],
       "edges": [
         {
-          "id": "edge_73",
+          "id": "edge_68",
           "sourceNodeId": "trackedStart",
           "sourcePort": "output",
           "targetNodeId": "pauseTracked",
           "targetPort": "input"
         },
         {
-          "id": "edge_74",
+          "id": "edge_69",
           "sourceNodeId": "pauseTracked",
           "sourcePort": "output",
           "targetNodeId": "readTasksAgain",
           "targetPort": "input"
         },
         {
-          "id": "edge_75",
+          "id": "edge_70",
           "sourceNodeId": "readTasksAgain",
           "sourcePort": "default",
           "targetNodeId": "sameTask",
           "targetPort": "input"
         },
         {
-          "id": "edge_76",
+          "id": "edge_71",
           "sourceNodeId": "sameTask",
           "sourcePort": "success",
           "targetNodeId": "end7",

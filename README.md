@@ -32,11 +32,11 @@ flowchart TD
 
 ## Status
 
-Version **1.0.0** is the first release under the name `UiPathFaultTriage`. No Orchestrator webhook points to it yet. Copies of it were tested with real faults in December 2026: from the webhook to the merged fix, a rejected fix, a repeated fault, missing access, and a coded workflow.
+Version **1.0.0** is the first release under the name `UiPathFaultTriage`. No Orchestrator webhook points to it yet. Copies of it were tested with real faults in December 2026: from the webhook to the merged fix, a rejected fix, a repeated fault, and a coded workflow.
 
 ## How it decides
 
-1. **Check the message.** It looks the job up in Orchestrator and uses only what it finds there. A job that does not exist or did not fail ends the flow. If it may not see the folder of the job, see [Who runs it](#who-runs-it).
+1. **Check the message.** It looks the job up in Orchestrator and uses only what it finds there. A job that does not exist, did not fail or is in a folder that the flow may not see ends the flow.
 2. **Is someone already on it?** A fault ends quietly when the same one already failed in the same quarter of an hour, or when a task for it is open that is not older than 3 days. Closing the task lets the next one through. The same error of a process in another folder is another fault. Faults worded differently are compared by Jev: from 0.9 they count as the same, from 0.5 the task gets a hint.
 3. **Find the cause.** The path follows from the probabilities of Jev and, if it was asked, Gemini Decision 1. What the screenshot shows counts first. Without a screenshot, the text decides alone.
 4. **Fix a bug.** It starts the Action, follows that run for up to 12 hours and acts on [the result it reports](https://github.com/marcelocruzrpa/uipath-autofix#what-you-get). While a fault is open on GitHub, the Action starts no second fix for it. So close an issue there when you are done with it.
@@ -46,7 +46,7 @@ On the canvas, each step is one or two sub-flows, with a note above it that says
 
 **Whatever needs a person becomes one task** that says what happened, with a link. If an owner is missing or the flow itself breaks, that is the contact in `cfgContact`.
 
-**It only ends without a task** when there is nothing to do: the job is unknown or did not fail, the process has no rows in the table, someone is already on it, or Jev reads no real issue.
+**It only ends without a task** when the job is unknown, did not fail or is in a folder that the flow may not see, when the process has no rows in the table, when someone is already on it, or when Jev reads no real issue.
 
 **Personal data, and known keys and tokens,** are removed from the text before it goes to GitHub, with the same patterns as `scripts/lib/scrub.mjs` in uipath-autofix. Change both together. This is pattern matching, so it misses things, such as a person's name. Passwords are not recognised: a robot must not log them. Jev and Gemini Decision 1 get the data as it is.
 
@@ -105,7 +105,7 @@ The reader role from the [uipath-autofix setup](https://github.com/marcelocruzrp
 
 **Everyone who gets tasks** needs access to the flow's folder too, with **View** and **Edit** on Tasks: the owners in `FaultTriageConfig` and the contact. Orchestrator can't assign a task to anyone else. `uip tasks users --folder-path "<the flow's folder>"` lists who can get one. In your personal workspace that is only you.
 
-**If you forget a watched folder,** the contact gets a task "Give access". The flow recognises the process by the name of its package, because the webhook message does not have the name of the process. If you gave the process another name than its project, the fault ends without a task. So let a process fail once after you add a folder.
+**If you forget a watched folder,** the faults there end without a task: the flow can't tell them from those of folders that you do not watch. So after you add a folder, let a process in it fail once and check that its task comes.
 
 ## Deploy it
 

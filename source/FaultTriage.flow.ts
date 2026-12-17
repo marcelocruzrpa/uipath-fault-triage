@@ -21,21 +21,19 @@ const rule = (id: string, y: number, content: string) => [note(id, "white", 0, 3
 
 // 1. Nothing in the webhook message is trusted: the facts come from Orchestrator.
 const checkFlow = flow("check").name("Check the message")
-  .input({ message: types.string }).output({ known: types.boolean, unseen: types.boolean, fault: types.object })
-  .step("readEvent", script(script_readEvent, { returns: { jobKey: "string", folderId: "string", packageId: "string" } }), { version: "1.1", label: "Read the message" })
+  .input({ message: types.string }).output({ known: types.boolean, fault: types.object })
+  .step("readEvent", script(script_readEvent, { returns: { jobKey: "string", folderId: "string" } }), { version: "1.1", label: "Read the message" })
   .step("lookupJob", http({ ...ORCHESTRATOR, url: "/odata/Jobs", headers: { "X-UIPATH-OrganizationUnitId": out("readEvent", "folderId") }, query: { $filter: js`\`Key eq \${$vars.readEvent.output.jobKey}\``, $expand: "Release", $top: "1" }, retryCount: 2, returns: { value: "array" } }), { version: "2.7", label: "Look up the job in Orchestrator" })
   .stepToRef("error", "facts")
-  .step("facts", script(script_facts, { returns: { known: "boolean", unseen: "boolean", jobKey: "string", jobId: "number", folderId: "string", processName: "string", place: "string", processKey: "string", error: "string", faultedAt: "string", faultsFilter: "string", tasksFilter: "string" } }), { version: "1.1", label: "Take the facts from Orchestrator" })
-  .return({ known: out("facts", "known"), unseen: out("facts", "unseen"), fault: js`($vars.facts.output)` })
-  .stickyNotes(rule("ruleCheck", -96, "**The webhook message isn't trusted.** It only says which job to look up.\n\nIf the job is unknown or did not fail, the flow ends. If the flow may not see the job's folder, it goes on only for a process in FaultTriageConfig. If Orchestrator itself fails, a person gets a task."));
+  .step("facts", script(script_facts, { returns: { known: "boolean", jobKey: "string", jobId: "number", folderId: "string", processName: "string", place: "string", processKey: "string", error: "string", faultedAt: "string", faultsFilter: "string", tasksFilter: "string" } }), { version: "1.1", label: "Take the facts from Orchestrator" })
+  .return({ known: out("facts", "known"), fault: js`($vars.facts.output)` })
+  .stickyNotes(rule("ruleCheck", -96, "**The webhook message isn't trusted.** It only says which job to look up.\n\nIf the job is unknown, did not fail or is in a folder that the flow may not see, the flow ends. If Orchestrator itself fails, a person gets a task."));
 
 // Data Fabric steps cannot report their own errors; the sub-flow around them can. An End returns
 // null when it maps a Data Fabric result directly, so a script hands the rows on.
 const configFlow = flow("config").name("Read the setup of the process")
-  .input({ processName: types.string, unseen: types.boolean }).output({ rows: types.array })
-  .branch("byPackage", js`$vars.start.output.unseen === true`, (t) => t
-    .step("allRows", dataFabricRead({ entity: "FaultTriageConfig", resultMode: "multiple", limit: 1000 }), { version: "1.4", label: "Read all of FaultTriageConfig" }), (e) => e
-    .step("configRows", dataFabricRead({ entity: "FaultTriageConfig", filters: [{ field: "processName", value: input("processName") }], resultMode: "multiple" }), { version: "1.4", label: "Read FaultTriageConfig" }), { version: "1.4", label: "Only the package is known?" })
+  .input({ processName: types.string }).output({ rows: types.array })
+  .step("configRows", dataFabricRead({ entity: "FaultTriageConfig", filters: [{ field: "processName", value: input("processName") }], resultMode: "multiple" }), { version: "1.4", label: "Read FaultTriageConfig" })
   .step("configList", script(script_configList, { returns: { results: "array" } }), { version: "1.1", label: "Clean the rows" })
   .return({ rows: out("configList", "results") });
 
@@ -44,7 +42,6 @@ const configFlow = flow("config").name("Read the setup of the process")
 const onItFlow = flow("onIt").name("Is someone already on it?")
   .input({ fault: types.object, sameFault: types.number, maybeSame: types.number, jevModel: types.string }).output({ title: types.string, quiet: types.boolean, reason: types.string, hint: types.string })
   .step("readFaults", http({ ...ORCHESTRATOR, url: "/odata/Jobs", headers: { "X-UIPATH-OrganizationUnitId": js`$vars.start.output.fault.folderId` }, query: { $filter: js`$vars.start.output.fault.faultsFilter`, $orderby: "EndTime desc", $top: "100", $select: "Id,Key,EndTime,Info" }, retryCount: 2, returns: { value: "array" } }), { version: "2.7", label: "Read the earlier faults of this process" })
-  .stepToRef("error", "readTasks")
   .step("readTasks", http({ ...ORCHESTRATOR, url: "/odata/Tasks/UiPath.Server.Configuration.OData.GetTasksAcrossFoldersForAdmin", query: { $filter: js`$vars.start.output.fault.tasksFilter`, $orderby: "Id desc", $top: "100", $select: "Id,Title" }, retryCount: 2, returns: { value: "array" } }), { version: "2.7", label: "Read the open tasks of this process" })
   .step("compare", script(script_compare, { returns: { number: "string", title: "string", quiet: "boolean", reason: "string", askSame: "boolean", state: "object", questions: "object", numbers: "object" } }), { version: "1.1", label: "Compare with the earlier faults" })
   .branch("askSame", js`$vars.compare.output.askSame === true`, (t) => t
@@ -150,15 +147,14 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .var("cfgCloseCause", types.number, 0.5)
   .step("check", subflow(checkFlow, { message: out("start", "request_body") }), { label: "Check the message" })
   .stepToRef("error", "explain")
-  .step("config", subflow(configFlow, { processName: out("check", "fault.processName"), unseen: out("check", "unseen") }), { label: "Read the setup of the process" })
+  .step("config", subflow(configFlow, { processName: out("check", "fault.processName") }), { label: "Read the setup of the process" })
   .stepToRef("error", "explain")
-  .branch("notOurs", js`($vars.check.output.known !== true && $vars.check.output.unseen !== true) || $vars.config.output.rows.length === 0`, (t) => t
+  .branch("notOurs", js`$vars.check.output.known !== true || $vars.config.output.rows.length === 0`, (t) => t
     .return({ ...NOTHING, outcome: js`$vars.check.output.known === true ? "not_mapped" : "refused"` }, { name: "endNotOurs", version: "1.0", label: "End: unknown job or process" }), (e) => e, { version: "1.4", label: "Unknown job or process?" })
   .step("onIt", subflow(onItFlow, { fault: out("check", "fault"), sameFault: v("cfgSameFault"), maybeSame: v("cfgMaybeSame"), jevModel: v("cfgJevModel") }), { label: "Is someone already on it?" })
   .stepToRef("error", "explain")
   .branch("isHandled", js`$vars.onIt.output.quiet === true`, (t) => t
     .return({ ...NOTHING, outcome: js`"already_handled"`, modelReason: out("onIt", "reason") }, { name: "endHandled", version: "1.0", label: "End: already being handled" }), (e) => e, { version: "1.4", label: "Already being handled?" })
-  .branch("noAccess", js`$vars.check.output.unseen === true`, (t) => t.stepToRef("explain"), (e) => e, { version: "1.4", label: "No access to the job's folder?" })
   .step("askText", subflow(askTextFlow, { fault: out("check", "fault"), rows: out("config", "rows"), jevModel: v("cfgJevModel") }), { label: "Jev reads the error and the log" })
   .stepToRef("error", "explain")
   // A missing answer makes both conditions false, without an error: a decision has no error exit. The route step then reports it.
@@ -205,19 +201,19 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .return({ ...NOTHING, outcome: js`"handed_to_person"`, lane: out("explain", "lane"), verdicts: out("explain", "verdicts"), pullRequestUrl: out("explain", "pullRequestUrl") }, { name: "endTold", version: "1.0", label: "End: handed to a person" })
   // A new step needs a place here too. The main line is one row, quiet endings are above it, the way to a person below it.
   .layout({ nodes: {
-    start: place(0), check: place(1), config: place(2), notOurs: place(3), onIt: place(4), isHandled: place(5), noAccess: place(6), askText: place(7), closeIt: place(8), needScreen: place(9), askScreen: place(10),
-    route: place(11), findOwner: place(12), canFix: place(13), dispatch: place(14), waitForFix: place(15), byResult: place(16), reviewFix: place(17), reviewed: place(18), endReviewed: place(19),
-    endNotOurs: place(4, -1), endHandled: place(6, -1), endClosed: place(9, -1), tracked: place(17, -1), onGitHub: place(18, -1), endTracked: place(19, -1),
-    explain: place(19, 2), tellPerson: place(20, 2), endTold: place(21, 2),
+    start: place(0), check: place(1), config: place(2), notOurs: place(3), onIt: place(4), isHandled: place(5), askText: place(6), closeIt: place(7), needScreen: place(8), askScreen: place(9),
+    route: place(10), findOwner: place(11), canFix: place(12), dispatch: place(13), waitForFix: place(14), byResult: place(15), reviewFix: place(16), reviewed: place(17), endReviewed: place(18),
+    endNotOurs: place(4, -1), endHandled: place(6, -1), endClosed: place(8, -1), tracked: place(16, -1), onGitHub: place(17, -1), endTracked: place(18, -1),
+    explain: place(18, 2), tellPerson: place(19, 2), endTold: place(20, 2),
   } })
   // The numbers and names are those of "How it decides" in the README.
   .stickyNotes([
-    note("noteCheck", "blue", 0, 3, "### 1. Check the message\nLooks the job up in Orchestrator and uses only what it finds there. Then reads the owners and the repository of the process from FaultTriageConfig.\n\n**Ends here** if the job is unknown or did not fail, or if the process has no rows in the table."),
-    note("noteOnIt", "yellow", 4, 6, "### 2. Is someone on it?\n**Ends here** if the same fault failed just before, or has an open task from the last 3 days.\n\nIf the flow may not see the job's folder, a person gets a task."),
-    note("noteCause", "green", 7, 12, "### 3. Find the cause\nJev reads the error and the log. Gemini looks at the screenshot only if the robot failed on a screen and the text is not enough.\nTheir answers decide: sign-in, system, code or unsure. That picks the owner and, for code, the Claude model.\n\n**Ends here** if Jev reads no real issue."),
-    note("noteFix", "blue", 13, 16, "### 4. Fix a bug\nOnly if the cause is in the code and the owner and repository are known. Starts the fix Action on GitHub and waits up to 12 hours for its result.\n\n**Ends here** if the fault is already open on GitHub and someone has an open task for it."),
-    note("noteMerge", "yellow", 17, 19, "### 5. Merge\nThe code reviewer approves or rejects the pull request. Only the approved commit is merged. A rejected pull request is closed with the reviewer's notes."),
-    note("notePerson", "pink", 19, 21, "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, a fault that is open on GitHub without a task, or a step that broke.", 640),
+    note("noteCheck", "blue", 0, 3, "### 1. Check the message\nLooks the job up in Orchestrator and uses only what it finds there. Then reads the owners and the repository of the process from FaultTriageConfig.\n\n**Ends here** if the job is unknown, did not fail or is in a folder that the flow may not see, or if the process has no rows in the table."),
+    note("noteOnIt", "yellow", 4, 5, "### 2. Is someone on it?\n**Ends here** if the same fault failed just before, or has an open task from the last 3 days."),
+    note("noteCause", "green", 6, 11, "### 3. Find the cause\nJev reads the error and the log. Gemini looks at the screenshot only if the robot failed on a screen and the text is not enough.\nTheir answers decide: sign-in, system, code or unsure. That picks the owner and, for code, the Claude model.\n\n**Ends here** if Jev reads no real issue."),
+    note("noteFix", "blue", 12, 15, "### 4. Fix a bug\nOnly if the cause is in the code and the owner and repository are known. Starts the fix Action on GitHub and waits up to 12 hours for its result.\n\n**Ends here** if the fault is already open on GitHub and someone has an open task for it."),
+    note("noteMerge", "yellow", 16, 18, "### 5. Merge\nThe code reviewer approves or rejects the pull request. Only the approved commit is merged. A rejected pull request is closed with the reviewer's notes."),
+    note("notePerson", "pink", 18, 20, "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, a fault that is open on GitHub without a task, or a step that broke.", 640),
   ])
   .build();
 
@@ -228,13 +224,9 @@ function script_readEvent($vars: FlowVars) {
   try { e = JSON.parse($vars.start.output.message) || e; } catch (x) { /* not JSON: e stays empty */ }
   const key = String((e.Job || {}).Key || "");
   const folder = String(e.OrganizationUnitId || "");
-  const packageId = ((e.Job || {}).Release || {}).ProcessKey;
   return {
     jobKey: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key) ? key.toLowerCase() : "00000000-0000-0000-0000-000000000000",
     folderId: /^\d{1,15}$/.test(folder) ? folder : "0",
-    // Only used when Orchestrator does not let the flow see the job. The message has no process name.
-    // Half a character pair, which no real name has, would break the address of a search.
-    packageId: typeof packageId === "string" ? packageId.replace(/[\ud800-\udfff]/g, "").trim().slice(0, 100) : "",
   };
 }
 
@@ -242,23 +234,21 @@ function script_facts($vars: FlowVars) {
   const ev = $vars.readEvent.output;
   // Orchestrator's own record of the job, or null when there is no such failed job.
   let job: any = null;
-  let unseen = false;
   if ($vars.lookupJob?.error) {
     const problem = $vars.lookupJob?.output || {};
     const status = Number(problem.status || 0);
-    // Orchestrator itself says 400, 403 or 404: the folder does not exist, or the flow may not see it.
-    // The same status without Orchestrator's answer comes from the connection, and that needs a person.
+    // Orchestrator itself says 400, 403 or 404: the folder does not exist, or the flow may not see it. That
+    // counts as an unknown job. The same status from the connection stops every fault, so it needs a person.
     const answered = problem.message === "Received failure from vendor system";
     if (!answered || (status !== 400 && status !== 403 && status !== 404)) {
       throw new Error("Orchestrator did not return job " + ev.jobKey + " (" + (status || "no status") + "). "
         + [problem.message, problem.detail].filter(Boolean).join(" · ").slice(0, 600));
     }
-    unseen = true;
   } else {
     job = $vars.lookupJob?.output.body.value[0] || null;
   }
   const known = job !== null && job.State === "Faulted";
-  const processName = known ? String(job.ReleaseName) : unseen ? ev.packageId : "";
+  const processName = known ? String(job.ReleaseName) : "";
   const time = Date.parse(known ? String(job.EndTime) : "");
   const end = isNaN(time) ? Date.now() : time;
   const quoted = "'" + processName.replace(/'/g, "''") + "'";
@@ -270,7 +260,6 @@ function script_facts($vars: FlowVars) {
     .map((x) => " and contains(Title, '" + x.replace(/'/g, "''") + "')").join("");
   return {
     known: known,
-    unseen: unseen,
     jobKey: ev.jobKey,
     jobId: known ? Number(job.Id) : 0,
     folderId: ev.folderId,
@@ -278,7 +267,7 @@ function script_facts($vars: FlowVars) {
     // What a person reads: one process can run in several folders, each with its own accounts.
     place: processName + ", folder " + String((known && job.OrganizationUnitFullyQualifiedName) || ev.folderId),
     processKey: known ? String((job.Release && job.Release.ProcessKey) || job.ReleaseName) : "",
-    error: known ? String(job.Info || "Orchestrator has no error text for this job.") : unseen ? "FaultTriage cannot see folder " + ev.folderId + "." : "",
+    error: known ? String(job.Info || "Orchestrator has no error text for this job.") : "",
     faultedAt: new Date(end).toISOString(),
     // Encoded, because the Orchestrator connection passes query values on as they are: an & in the name of
     // a process would cut the filter off.
@@ -328,11 +317,6 @@ function script_explain($vars: FlowVars) {
     what = "FaultTriage could not finish, so this fault needs you.\nStep: " + broken[0] + "\nProblem: " + (says(broken[1]) || "no details")
       // Posting the notes or closing can fail after the decision. Then the pull request still looks open.
       + ($vars.reviewFix?.error ? "\nIf its approval task is already completed with Reject, do not merge the pull request: read the notes in that task and close it on GitHub." : "");
-    to = contact;
-  } else if (f.unseen) {
-    ask = "Give access";
-    what = "A job of package " + f.processName + " failed in folder " + f.folderId + ", but FaultTriage cannot see that folder, so it did not look at the fault. Give the account that runs FaultTriage read access to the jobs and logs there."
-      + "\nNobody else was told about this fault. More faults of this process stay quiet while this task is open, for up to 3 days.";
     to = contact;
   } else if ($vars.reviewFix?.output?.result === "not_merged") {
     ask = "Not merged" + thread;
@@ -396,15 +380,11 @@ function script_explain($vars: FlowVars) {
 }
 
 function script_configList($vars: FlowVars) {
-  const unseen = $vars.start?.output?.unseen === true;
-  const rows = unseen ? $vars.allRows?.output?.results : $vars.configRows?.output?.results;
+  const rows = $vars.configRows.output.results;
   if (!Array.isArray(rows)) throw new Error("FaultTriageConfig returned no list.");
   // A cell that only looks filled counts as empty.
   const text = (x: any) => String(x === undefined || x === null ? "" : x).trim();
-  // A package is called <process>, or <solution>.<type>.<process> when it comes from a solution, with dots for spaces.
-  const dotted = (x: any) => "." + text(x).toLowerCase().replace(/[\s.]+/g, ".");
-  const ours = (r: any) => text(r.processName) !== "" && dotted($vars.start.output.processName).endsWith(dotted(r.processName));
-  return { results: (unseen ? rows.filter(ours) : rows).map((r: any) => ({
+  return { results: rows.map((r: any) => ({
     appName: text(r.appName), appDescription: text(r.appDescription), platformOwner: text(r.platformOwner), credentialsOwner: text(r.credentialsOwner),
     codeReviewer: text(r.codeReviewer), repo: text(r.repo), baseBranch: text(r.baseBranch),
   })) };
@@ -461,14 +441,8 @@ function script_compare($vars: FlowVars) {
   };
   const quarter = (iso: string) => Math.floor(Date.parse(iso) / 9e5);
 
-  // Without access to the folder there are no earlier faults to read: only an open task counts then.
-  if ($vars.readFaults.error && f.unseen !== true) {
-    const problem = $vars.readFaults.output || {};
-    throw new Error("Orchestrator did not return the earlier faults (" + (problem.status || "no status") + "). "
-      + [problem.message, problem.detail].filter(Boolean).join(" · ").slice(0, 600));
-  }
   const number = numberOf(f.error);
-  const others = (f.unseen === true ? [] : $vars.readFaults.output.body.value)
+  const others = $vars.readFaults.output.body.value
     .filter((j: any) => j.Key !== f.jobKey && j.EndTime)
     .map((j: any) => ({ id: Number(j.Id), end: String(j.EndTime), info: String(j.Info || "Orchestrator has no error text for this job.") }))
     .map((j: any) => ({ ...j, number: numberOf(j.info) }));
