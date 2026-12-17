@@ -262,6 +262,12 @@ function script_facts($vars: FlowVars) {
   const time = Date.parse(known ? String(job.EndTime) : "");
   const end = isNaN(time) ? Date.now() : time;
   const quoted = "'" + processName.replace(/'/g, "''") + "'";
+  // Orchestrator hands the search for tasks on to another service and decodes it on the way, so an & or #
+  // breaks it, also when encoded. Only the parts of the name without such characters are searched for, the
+  // five longest. The number in the title then decides.
+  const inTitle = (": " + processName + ", ").split(/[!-&*+\/;-@[-^`{-~]+/).filter((x) => x.trim() !== "")
+    .sort((x, y) => y.length - x.length).slice(0, 5)
+    .map((x) => " and contains(Title, '" + x.replace(/'/g, "''") + "')").join("");
   return {
     known: known,
     unseen: unseen,
@@ -279,7 +285,7 @@ function script_facts($vars: FlowVars) {
     faultsFilter: encodeURIComponent("State eq 'Faulted' and ReleaseName eq " + quoted
       + " and EndTime le " + new Date(end).toISOString() + " and EndTime ge " + new Date(end - 7 * 864e5).toISOString()),
     // A task that nobody closed in 3 days no longer hides its fault: it may be forgotten.
-    tasksFilter: encodeURIComponent("Status ne 'Completed' and contains(Title, " + quoted + ") and CreationTime ge " + new Date(end - 3 * 864e5).toISOString()),
+    tasksFilter: encodeURIComponent("Status ne 'Completed'" + inTitle + " and CreationTime ge " + new Date(end - 3 * 864e5).toISOString()),
   };
 }
 

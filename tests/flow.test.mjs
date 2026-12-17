@@ -28,13 +28,18 @@ test('no access: a package belongs to the rows of its process, with or without a
   assert.deepEqual(l('My.Shop.Rpa.Order.Totals','Order Totals','Totals2','InvoiceEntry'),['Order Totals']); assert.deepEqual(l('InvoiceEntry','InvoiceEntry','Entry'),['InvoiceEntry']); assert.deepEqual(l('shop.rpa.ordertotals','OrderTotals'),['OrderTotals']);
   assert.deepEqual(l('Shop.Rpa.MyOrderTotals','OrderTotals'),[]); assert.deepEqual(l('','OrderTotals','',null),[]); assert.deepEqual(l('Shop.Rpa.X','',null,'  '),[]);
   assert.throws(()=>F.script_configList({start:{output:{unseen:true,processName:'x'}}}),/returned no list/);});
-test('a quote in the process name does not break the search for its tasks',()=>assert.match(decodeURIComponent(facts(hook(),found({...job,ReleaseName:"O'Neil"})).tasksFilter),/contains\(Title, 'O''Neil'\)/));
-test('an open task counts for 3 days before the fault, then the fault goes through',()=>assert.match(decodeURIComponent(facts(hook(),found(job)).tasksFilter),/^Status ne 'Completed' and contains\(Title, 'AutofixDemo'\) and CreationTime ge 2026-11-20T12:55:48\.243Z$/));
-test('any process name survives the address, in both searches',()=>{ // the connection puts the value into the address as it is
-  for(const name of ['R&D Report','Order #2','C++ Loader','50% check',"O'Neil",'Überweisung']){const f=facts(hook(),found({...job,ReleaseName:name})), quoted="'"+name.replace(/'/g,"''")+"'";
-    for(const filter of [f.faultsFilter,f.tasksFilter]){const arrives=new URL('https://x/odata?$filter='+filter+'&$top=100').searchParams.get('$filter'); assert.ok(arrives.includes(quoted)&&/Z$/.test(arrives),arrives);}}});
+test('a quote in the process name does not break the search for its tasks',()=>assert.match(decodeURIComponent(facts(hook(),found({...job,ReleaseName:"O'Neil"})).tasksFilter),/contains\(Title, ': O''Neil, '\)/));
+test('an open task counts for 3 days before the fault, then the fault goes through',()=>assert.match(decodeURIComponent(facts(hook(),found(job)).tasksFilter),/^Status ne 'Completed' and contains\(Title, ': AutofixDemo, '\) and CreationTime ge 2026-11-20T12:55:48\.243Z$/));
 test('the task names the folder of the job',()=>{assert.equal(facts(hook(),found({...job,OrganizationUnitFullyQualifiedName:'Shared/PT'})).place,'AutofixDemo, folder Shared/PT'); assert.equal(facts(hook(),found(job)).place,'AutofixDemo, folder 1234567');});
 const cmp=(me,others=[],titles=[],cfg=0)=>F.script_compare({start:{output:{sameFault:cfg,fault:{jobKey:K,jobId:9,processName:'AutofixDemo',error:NRE,faultedAt:'2026-11-23T12:55:48.243Z',...me}}},readFaults:{output:{body:{value:others}}},readTasks:{output:{body:{value:titles.map(Title=>({Id:1,Title}))}}}});
+const arrives=(filter)=>new URL('https://x/odata?$filter='+filter+'&$top=100').searchParams.get('$filter'); // the connection puts the value into the address as it is
+const NAMES=['R&D Report','R&D','Order #2','C++ Loader','50% check','100%25',"O'Neil",'Überweisung','Faturação & IVA #1 (50%+)','&#+','a/b?c=d;e','日本 😀','a&b'.repeat(33)];
+test('any process name survives the address of the search for earlier faults',()=>{for(const name of NAMES){const f=arrives(facts(hook(),found({...job,ReleaseName:name})).faultsFilter); assert.ok(f.includes("'"+name.replace(/'/g,"''")+"'")&&/Z$/.test(f),f);}});
+test('the search for tasks finds the titles of the flow, whether Orchestrator decodes it once or twice on the way',()=>{ // twice on 2026-12-17: "Orders & Taxes" gave 400
+  const holds=(filter,title)=>{assert.match(filter,/^Status ne 'Completed'( and contains\(Title, '([^']|'')+'\)){1,5} and CreationTime ge \S+Z$/); return [...filter.matchAll(/contains\(Title, '((?:[^']|'')+)'\)/g)].every((m)=>title.includes(m[1].replace(/''/g,"'")));};
+  for(const name of NAMES){const f=facts(hook(),found({...job,ReleaseName:name})).tasksFilter, once=arrives(f), title='Approve the fix #7: '+cmp({processName:name}).title;
+    for(const x of [once,arrives(once)]) assert.ok(holds(x,title),x);}
+  const f=arrives(facts(hook(),found({...job,ReleaseName:'R&D'})).tasksFilter); assert.ok(!holds(f,'Approve the fix #7: '+cmp({processName:'Report'}).title)); assert.ok(!holds(f,'Approve the fix #7: '+cmp({processName:'HR'}).title));});
 const o=(EndTime,Info=NRE,Id=5)=>({Id,Key:'k'+EndTime+Id,EndTime,Info});
 test('the six real faults: the first in each quarter goes on',()=>{const T=['12:03:19.707','12:44:56.987','12:49:39.210','12:50:59.143','12:54:14.660','12:55:48.243'].map(t=>`2026-11-23T${t}Z`);
   const r=T.map((t,i)=>cmp({faultedAt:t,jobId:i+1,jobKey:'k'+t+(i+1)},T.slice(0,i+1).map((x,k)=>o(x,NRE,k+1))).quiet); assert.deepEqual(r,[false,false,false,true,true,true]);});
@@ -171,7 +176,7 @@ test('no access: one task for the contact, and more faults of the process stay q
   const first=run([]); assert.equal(first.quiet,false); assert.equal(first.askSame,false);
   const e=F.script_explain({cfgContact:'me@x',check:{output:{known:false,unseen:true,fault}},onIt:{output:{title:first.title}}});
   assert.equal(e.to,'me@x'); assert.match(e.title,/^Give access: Shop\.Rpa\.OrderTotals, FaultTriage cannot see folder 1234567\. \(#\w{6}\)$/); assert.match(e.what,/read access to the jobs and logs/); assert.equal(e.jobKey,K);
-  assert.equal(run([e.title]).quiet,true); assert.match(decodeURIComponent(fault.tasksFilter),/contains\(Title, 'Shop\.Rpa\.OrderTotals'\)/);
+  assert.equal(run([e.title]).quiet,true); assert.match(decodeURIComponent(fault.tasksFilter),/contains\(Title, ': Shop\.Rpa\.OrderTotals, '\)/);
   assert.throws(()=>run([],{error:true,output:{status:502,message:'Bad gateway'}},facts(hook(),found(job))),/earlier faults \(502\)\. Bad gateway/);});
 test('explain: when a step breaks, the contact reads which one and why',()=>{
   let e=F.script_explain({cfgContact:'me@x',check:{error:{message:'Error invoking script task',detail:'Orchestrator did not return job '+K+' (502)'}}});
