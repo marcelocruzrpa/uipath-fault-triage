@@ -25,7 +25,7 @@ const checkFlow = flow("check").name("Check the message")
   .step("readEvent", script(script_readEvent, { returns: { jobKey: "string", folderId: "string", packageId: "string" } }), { version: "1.1", label: "Read the message" })
   .step("lookupJob", http({ ...ORCHESTRATOR, url: "/odata/Jobs", headers: { "X-UIPATH-OrganizationUnitId": out("readEvent", "folderId") }, query: { $filter: js`\`Key eq \${$vars.readEvent.output.jobKey}\``, $expand: "Release", $top: "1" }, retryCount: 2, returns: { value: "array" } }), { version: "2.7", label: "Look up the job in Orchestrator" })
   .stepToRef("error", "facts")
-  .step("facts", script(script_facts, { returns: { known: "boolean", unseen: "boolean", jobKey: "string", jobId: "number", folderId: "string", processName: "string", processKey: "string", error: "string", faultedAt: "string", faultsFilter: "string", tasksFilter: "string" } }), { version: "1.1", label: "Take the facts from Orchestrator" })
+  .step("facts", script(script_facts, { returns: { known: "boolean", unseen: "boolean", jobKey: "string", jobId: "number", folderId: "string", processName: "string", place: "string", processKey: "string", error: "string", faultedAt: "string", faultsFilter: "string", tasksFilter: "string" } }), { version: "1.1", label: "Take the facts from Orchestrator" })
   .return({ known: out("facts", "known"), unseen: out("facts", "unseen"), fault: js`($vars.facts.output)` })
   .stickyNotes(rule("ruleCheck", -96, "**The webhook message isn't trusted.** It only says which job to look up.\n\nIf the job is unknown or did not fail, the flow ends. If the flow may not see the job's folder, it goes on only for a process in FaultTriageConfig. If Orchestrator itself fails, a person gets a task."));
 
@@ -52,12 +52,12 @@ const onItFlow = flow("onIt").name("Is someone already on it?")
     .stepToRef("error", "handled"), (e) => e, { version: "1.4", label: "Ask Jev about similar faults?" })
   .step("handled", script(script_handled, { returns: { quiet: "boolean", reason: "string", hint: "string" } }), { version: "1.1", label: "Is someone already on it?" })
   .return({ title: out("compare", "title"), quiet: out("handled", "quiet"), reason: out("handled", "reason"), hint: out("handled", "hint") })
-  .stickyNotes(rule("ruleOnIt", -208, "**Same fault** means the same process and error, ignoring ids, dates and long numbers.\n\nJev is only asked about faults that are worded differently: from 0.9 they count as the same, from 0.5 the task gets a hint. Without an answer from Jev, the fault counts as new."));
+  .stickyNotes(rule("ruleOnIt", -208, "**Same fault** means the same process, folder and error, ignoring ids, dates and long numbers.\n\nJev is only asked about faults that are worded differently: from 0.9 they count as the same, from 0.5 the task gets a hint. Without an answer from Jev, the fault counts as new."));
 
 // 3a. Jev reads the error and the log.
 const askTextFlow = flow("askText").name("Ask Jev")
   .input({ fault: types.object, rows: types.array, jevModel: types.string }).output({ logTail: types.string, apps: types.array, answers: types.object, shot: types.object })
-  .step("getLogs", http({ ...ORCHESTRATOR, url: "/odata/RobotLogs", headers: { "X-UIPATH-OrganizationUnitId": js`$vars.start.output.fault.folderId` }, query: { $filter: js`\`JobKey eq \${$vars.start.output.fault.jobKey}\``, $orderby: "TimeStamp desc", $top: "100" }, returns: { value: "array" } }), { version: "2.7", label: "Read the job's log tail" })
+  .step("getLogs", http({ ...ORCHESTRATOR, url: "/odata/RobotLogs", headers: { "X-UIPATH-OrganizationUnitId": js`$vars.start.output.fault.folderId` }, query: { $filter: js`\`JobKey eq \${$vars.start.output.fault.jobKey}\``, $orderby: "TimeStamp desc", $top: "100" }, retryCount: 2, returns: { value: "array" } }), { version: "2.7", label: "Read the job's log tail" })
   .step("findShot", script(script_findShot, { returns: { found: "boolean", bucket: "string", path: "string", mimeType: "string", bucketFilter: "string", pathQuery: "string" } }), { version: "1.1", label: "Find the screenshot in the log" })
   .step("buildJev", script(script_buildJev, { returns: { logTail: "string", state: "string", questions: "object", apps: "array" } }), { version: "1.1", label: "Build the Jev request" })
   .step("askJev", connector("uipath-typesafe-typesafe", "evaluate-system-one-", { state: js`($vars.buildJev.output.state)`, questions: js`($vars.buildJev.output.questions)`, model: js`($vars.start.output.jevModel)` }, JEV), { version: "1.0.0", label: "Ask Jev what went wrong" })
@@ -88,12 +88,23 @@ const waitFlow = flow("waitForFix").name("Wait for the fix Action")
   .return({ kind: out("runResult", "kind"), number: out("runResult", "number"), url: out("runResult", "url"), finished: v("runEnded") })
   .stickyNotes(rule("ruleWait", -144, "**Checks every 2 minutes, for up to 12 hours.**\n\nThe result comes from the name of the Action's artifact, for example `result-pr-25`. Without one, a person gets a task."));
 
+// The Action only commented, because the fault is already open on GitHub. That alone is no reason to
+// end in silence: the task for it may be closed or forgotten. The wait gives a second run of the flow,
+// whose Action has just opened the pull request or issue, the time to create its task.
+const trackedFlow = flow("tracked").name("Is someone on it already?")
+  .input({ title: types.string, process: types.string, thread: types.number, tasksFilter: types.string }).output({ withSomeone: types.boolean })
+  .step("pauseTracked", delay({ duration: "PT5M" }), { version: "1.0", label: "Wait 5 minutes" })
+  .step("readTasksAgain", http({ ...ORCHESTRATOR, url: "/odata/Tasks/UiPath.Server.Configuration.OData.GetTasksAcrossFoldersForAdmin", query: { $filter: input("tasksFilter"), $orderby: "Id desc", $top: "100", $select: "Id,Title" }, retryCount: 2, returns: { value: "array" } }), { version: "2.7", label: "Read the open tasks of this process" })
+  .step("sameTask", script(script_sameTask, { returns: { found: "boolean" } }), { version: "1.1", label: "Look for this fault" })
+  .return({ withSomeone: out("sameTask", "found") })
+  .stickyNotes(rule("ruleTracked", -144, "**Open on GitHub does not mean that someone works on it.**\n\nOnly an open task for this fault, or for the same pull request or issue, lets the flow end quietly. It may not be older than 3 days. Otherwise a person gets a task."));
+
 // 5. Only the commit that was approved gets merged. When GitHub refuses, its answer goes into the task.
 // A pull request that somebody already merged by hand is no refusal: GitHub answers that it is merged.
 const reviewFlow = flow("reviewFix").name("Review the pull request")
   .input({ repo: types.string, number: types.number, title: types.string, owner: types.string, app: types.string, modelReason: types.string, evidence: types.object }).output({ result: types.string, answer: types.object })
   .step("readPr", http({ ...GITHUB, url: js`\`/repos/\${$vars.start.output.repo}/pulls/\${$vars.start.output.number}\``, retryCount: 3, returns: { number: "number", html_url: "string", title: "string", body: "string", head: "object" } }), { version: "2.7", label: "Read the pull request" })
-  .stepSwitch("mergeApproval", hitl({ variant: "quick-form", title: js`"Approve the fix: " + $vars.start.output.title`, priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: input("owner") } }, fields: [{ id: "prlink", label: "Pull request", type: "string", direction: "input", value: out("readPr", "body.html_url") }, { id: "prsummary", label: "Fix summary (what broke, root cause, change, build)", type: "string", direction: "input", value: out("readPr", "body.body"), controlType: "textarea" }, { id: "model", label: "Model used and why", type: "string", direction: "input", value: input("modelReason") }, { id: "process", label: "Process", type: "string", direction: "input", value: js`$vars.start.output.evidence.process`, controlType: "textarea" }, { id: "application", label: "Application", type: "string", direction: "input", value: input("app") }, { id: "jobkey", label: "Job key", type: "string", direction: "input", value: js`$vars.start.output.evidence.jobKey`, controlType: "textarea" }, { id: "error", label: "Error", type: "string", direction: "input", value: js`$vars.start.output.evidence.error`, controlType: "textarea" }, { id: "jev", label: "Jev's answers", type: "string", direction: "input", value: js`$vars.start.output.evidence.jev`, controlType: "textarea" }, { id: "screen", label: "Gemini's screen answer", type: "string", direction: "input", value: js`$vars.start.output.evidence.screen`, controlType: "textarea" }, { id: "screenshot", label: "Screenshot link", type: "string", direction: "input", value: js`$vars.start.output.evidence.screenshot`, controlType: "textarea" }, { id: "mergenotes", label: "Notes", type: "string", direction: "output", controlType: "textarea", description: "Expected when you reject: they are posted on the pull request." }], outcomes: ["Approve merge", "Reject"], outcomePorts: true }), [
+  .stepSwitch("mergeApproval", hitl({ variant: "quick-form", title: js`"Approve the fix #" + $vars.start.output.number + ": " + $vars.start.output.title`, priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: input("owner") } }, fields: [{ id: "prlink", label: "Pull request", type: "string", direction: "input", value: out("readPr", "body.html_url") }, { id: "prsummary", label: "Fix summary (what broke, root cause, change, build)", type: "string", direction: "input", value: out("readPr", "body.body"), controlType: "textarea" }, { id: "model", label: "Model used and why", type: "string", direction: "input", value: input("modelReason") }, { id: "process", label: "Process", type: "string", direction: "input", value: js`$vars.start.output.evidence.process`, controlType: "textarea" }, { id: "application", label: "Application", type: "string", direction: "input", value: input("app") }, { id: "jobkey", label: "Job key", type: "string", direction: "input", value: js`$vars.start.output.evidence.jobKey`, controlType: "textarea" }, { id: "error", label: "Error", type: "string", direction: "input", value: js`$vars.start.output.evidence.error`, controlType: "textarea" }, { id: "jev", label: "Jev's answers", type: "string", direction: "input", value: js`$vars.start.output.evidence.jev`, controlType: "textarea" }, { id: "screen", label: "Gemini's screen answer", type: "string", direction: "input", value: js`$vars.start.output.evidence.screen`, controlType: "textarea" }, { id: "screenshot", label: "Screenshot link", type: "string", direction: "input", value: js`$vars.start.output.evidence.screenshot`, controlType: "textarea" }, { id: "mergenotes", label: "Notes", type: "string", direction: "output", controlType: "textarea", description: "Expected when you reject: they are posted on the pull request." }], outcomes: ["Approve merge", "Reject"], outcomePorts: true }), [
     { value: "Approve merge", body: (a) => a
       .step("merge", http({ ...GITHUB, returns: { merged: "boolean", message: "string" }, url: js`\`/repos/\${$vars.start.output.repo}/pulls/\${$vars.start.output.number}/merge\``, method: "PUT", headers: JSON_BODY, body: js`JSON.stringify({ merge_method: "squash", sha: $vars.readPr.output.body.head.sha })` }), { version: "2.7", label: "Squash-merge the approved commit" })
       .stepToRef("error", "endReview") },
@@ -150,9 +161,10 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .branch("noAccess", js`$vars.check.output.unseen === true`, (t) => t.stepToRef("explain"), (e) => e, { version: "1.4", label: "No access to the job's folder?" })
   .step("askText", subflow(askTextFlow, { fault: out("check", "fault"), rows: out("config", "rows"), jevModel: v("cfgJevModel") }), { label: "Jev reads the error and the log" })
   .stepToRef("error", "explain")
-  .branch("closeIt", js`$vars.askText.output.answers.is_real.noul < $vars.cfgCloseBelow && Math.max($vars.askText.output.answers.cause.probabilities.credentials, $vars.askText.output.answers.cause.probabilities.infrastructure, $vars.askText.output.answers.cause.probabilities.code_defect) < $vars.cfgCloseCause`, (t) => t
+  // A missing answer makes both conditions false, without an error: a decision has no error exit. The route step then reports it.
+  .branch("closeIt", js`$vars.askText.output.answers?.is_real?.noul < $vars.cfgCloseBelow && Math.max($vars.askText.output.answers?.cause?.probabilities?.credentials, $vars.askText.output.answers?.cause?.probabilities?.infrastructure, $vars.askText.output.answers?.cause?.probabilities?.code_defect) < $vars.cfgCloseCause`, (t) => t
     .return({ ...NOTHING, outcome: js`"closed"`, lane: js`"closed"`, verdicts: js`({ jev: $vars.askText.output.answers, gemini: "not asked: Jev reads no real issue" })` }, { name: "endClosed", version: "1.0", label: "End: no real issue, closed" }), (e) => e, { version: "1.4", label: "Jev reads no real issue?" })
-  .branch("needScreen", js`$vars.askText.output.shot.found === true && $vars.askText.output.answers.ui_step.noul >= $vars.cfgUiStep && $vars.askText.output.answers.text_enough.noul < $vars.cfgTextEnough`, (t) => t
+  .branch("needScreen", js`$vars.askText.output.shot.found === true && $vars.askText.output.answers?.ui_step?.noul >= $vars.cfgUiStep && $vars.askText.output.answers?.text_enough?.noul < $vars.cfgTextEnough`, (t) => t
     .step("askScreen", subflow(askScreenFlow, { folderId: out("check", "fault.folderId"), shot: out("askText", "shot"), geminiModel: v("cfgGeminiModel") }), { label: "Gemini looks at the screenshot" })
     .stepToRef("error", "explain"), (e) => e, { version: "1.4", label: "Look at the screenshot?" })
   .step("route", script(script_route, { returns: { lane: "string", model: "string", maxTurns: "number", modelReason: "string", verdicts: "object", evidence: "object", dispatchBody: "object" } }), { version: "1.1", label: "Pick the fix lane and Claude model" })
@@ -171,7 +183,10 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
         .branch("reviewed", js`$vars.reviewFix.output.result !== "not_merged"`, (t2) => t2
           .return({ ...DECIDED, outcome: out("reviewFix", "result") }, { name: "endReviewed", version: "1.0", label: "End: merged, or rejected and closed" }), (n) => n.stepToRef("explain"), { version: "1.4", label: "Merged or rejected?" }) },
       { value: "comment", label: "Comment", body: (c) => c
-        .return({ ...DECIDED, outcome: js`"already_tracked"` }, { name: "endTracked", version: "1.0", label: "End: already open on GitHub" }) },
+        .step("tracked", subflow(trackedFlow, { title: out("onIt", "title"), process: out("check", "fault.processName"), thread: js`$vars.config.output.rows.every((r) => r.repo === $vars.findOwner.output.repo) ? $vars.waitForFix.output.number : 0`, tasksFilter: out("check", "fault.tasksFilter") }), { label: "Is someone on it already?" })
+        .stepToRef("error", "explain")
+        .branch("onGitHub", js`$vars.tracked.output.withSomeone === true`, (t2) => t2
+          .return({ ...DECIDED, outcome: js`"already_tracked"` }, { name: "endTracked", version: "1.0", label: "End: someone is on it" }), (n) => n.stepToRef("explain"), { version: "1.4", label: "Someone has a task for it?" }) },
     ], (d) => d, { version: "1.4", label: "What did the fix Action do?" }), (n) => n, { version: "1.4", label: "Can the code be fixed?" })
   .step("explain", script(script_explain, { returns: { to: "string", title: "string", what: "string", link: "string", process: "string", application: "string", jobKey: "string", jobError: "string", logTail: "string", jev: "string", screen: "string", screenshot: "string", reasons: "string", lane: "string", verdicts: "object", pullRequestUrl: "string" } }), { version: "1.1", label: "Say what happened and who can act" })
   .step("tellPerson", hitl({ variant: "quick-form", title: "=js:$vars.explain.output.title", priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: "=js:$vars.explain.output.to" } }, fields: [
@@ -192,7 +207,7 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .layout({ nodes: {
     start: place(0), check: place(1), config: place(2), notOurs: place(3), onIt: place(4), isHandled: place(5), noAccess: place(6), askText: place(7), closeIt: place(8), needScreen: place(9), askScreen: place(10),
     route: place(11), findOwner: place(12), canFix: place(13), dispatch: place(14), waitForFix: place(15), byResult: place(16), reviewFix: place(17), reviewed: place(18), endReviewed: place(19),
-    endNotOurs: place(4, -1), endHandled: place(6, -1), endClosed: place(9, -1), endTracked: place(17, -1),
+    endNotOurs: place(4, -1), endHandled: place(6, -1), endClosed: place(9, -1), tracked: place(17, -1), onGitHub: place(18, -1), endTracked: place(19, -1),
     explain: place(19, 2), tellPerson: place(20, 2), endTold: place(21, 2),
   } })
   // The numbers and names are those of "How it decides" in the README.
@@ -200,9 +215,9 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
     note("noteCheck", "blue", 0, 3, "### 1. Check the message\nLooks the job up in Orchestrator and uses only what it finds there. Then reads the owners and the repository of the process from FaultTriageConfig.\n\n**Ends here** if the job is unknown or did not fail, or if the process has no rows in the table."),
     note("noteOnIt", "yellow", 4, 6, "### 2. Is someone on it?\n**Ends here** if the same fault failed just before, or has an open task from the last 3 days.\n\nIf the flow may not see the job's folder, a person gets a task."),
     note("noteCause", "green", 7, 12, "### 3. Find the cause\nJev reads the error and the log. Gemini looks at the screenshot only if the robot failed on a screen and the text is not enough.\nTheir answers decide: sign-in, system, code or unsure. That picks the owner and, for code, the Claude model.\n\n**Ends here** if Jev reads no real issue."),
-    note("noteFix", "blue", 13, 16, "### 4. Fix a bug\nOnly if the cause is in the code and the owner and repository are known. Starts the fix Action on GitHub and waits up to 12 hours for its result.\n\n**Ends here** if the Action only commented, because the problem is already open on GitHub."),
+    note("noteFix", "blue", 13, 16, "### 4. Fix a bug\nOnly if the cause is in the code and the owner and repository are known. Starts the fix Action on GitHub and waits up to 12 hours for its result.\n\n**Ends here** if the fault is already open on GitHub and someone has an open task for it."),
     note("noteMerge", "yellow", 17, 19, "### 5. Merge\nThe code reviewer approves or rejects the pull request. Only the approved commit is merged. A rejected pull request is closed with the reviewer's notes."),
-    note("notePerson", "pink", 19, 21, "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, or a step that broke.", 640),
+    note("notePerson", "pink", 19, 21, "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, a fault that is open on GitHub without a task, or a step that broke.", 640),
   ])
   .build();
 
@@ -218,7 +233,8 @@ function script_readEvent($vars: FlowVars) {
     jobKey: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key) ? key.toLowerCase() : "00000000-0000-0000-0000-000000000000",
     folderId: /^\d{1,15}$/.test(folder) ? folder : "0",
     // Only used when Orchestrator does not let the flow see the job. The message has no process name.
-    packageId: typeof packageId === "string" ? packageId.trim().slice(0, 100) : "",
+    // Half a character pair, which no real name has, would break the address of a search.
+    packageId: typeof packageId === "string" ? packageId.replace(/[\ud800-\udfff]/g, "").trim().slice(0, 100) : "",
   };
 }
 
@@ -253,13 +269,17 @@ function script_facts($vars: FlowVars) {
     jobId: known ? Number(job.Id) : 0,
     folderId: ev.folderId,
     processName: processName,
+    // What a person reads: one process can run in several folders, each with its own accounts.
+    place: processName + ", folder " + String((known && job.OrganizationUnitFullyQualifiedName) || ev.folderId),
     processKey: known ? String((job.Release && job.Release.ProcessKey) || job.ReleaseName) : "",
     error: known ? String(job.Info || "Orchestrator has no error text for this job.") : unseen ? "FaultTriage cannot see folder " + ev.folderId + "." : "",
     faultedAt: new Date(end).toISOString(),
-    faultsFilter: "State eq 'Faulted' and ReleaseName eq " + quoted
-      + " and EndTime le " + new Date(end).toISOString() + " and EndTime ge " + new Date(end - 7 * 864e5).toISOString(),
+    // Encoded, because the Orchestrator connection passes query values on as they are: an & in the name of
+    // a process would cut the filter off.
+    faultsFilter: encodeURIComponent("State eq 'Faulted' and ReleaseName eq " + quoted
+      + " and EndTime le " + new Date(end).toISOString() + " and EndTime ge " + new Date(end - 7 * 864e5).toISOString()),
     // A task that nobody closed in 3 days no longer hides its fault: it may be forgotten.
-    tasksFilter: "Status ne 'Completed' and contains(Title, " + quoted + ") and CreationTime ge " + new Date(end - 3 * 864e5).toISOString(),
+    tasksFilter: encodeURIComponent("Status ne 'Completed' and contains(Title, " + quoted + ") and CreationTime ge " + new Date(end - 3 * 864e5).toISOString()),
   };
 }
 
@@ -286,9 +306,12 @@ function script_explain($vars: FlowVars) {
     ["Finding the owner and the repository", $vars.findOwner?.error],
     ["Starting the fix Action on GitHub", $vars.dispatch?.error ? $vars.dispatch?.output : null],
     ["Waiting for the fix Action on GitHub", $vars.waitForFix?.error],
+    ["Looking for an open task of this fault", $vars.tracked?.error],
     ["Handling the pull request on GitHub", $vars.reviewFix?.error],
   ];
   const broken = steps.find((x) => Boolean(x[1]));
+  // In the title, so that the same bug in another folder finds this task (script_sameTask).
+  const thread = " #" + result.number;
 
   let ask = "Decide what to do";
   let what = "The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.";
@@ -296,7 +319,9 @@ function script_explain($vars: FlowVars) {
   const link = result.url || $vars.dispatch?.output?.body?.html_url || "";
   if (broken) {
     ask = "FaultTriage stopped";
-    what = "FaultTriage could not finish, so this fault needs you.\nStep: " + broken[0] + "\nProblem: " + (says(broken[1]) || "no details");
+    what = "FaultTriage could not finish, so this fault needs you.\nStep: " + broken[0] + "\nProblem: " + (says(broken[1]) || "no details")
+      // Posting the notes or closing can fail after the decision. Then the pull request still looks open.
+      + ($vars.reviewFix?.error ? "\nIf its approval task is already completed with Reject, do not merge the pull request: read the notes in that task and close it on GitHub." : "");
     to = contact;
   } else if (f.unseen) {
     ask = "Give access";
@@ -304,12 +329,17 @@ function script_explain($vars: FlowVars) {
       + "\nNobody else was told about this fault. More faults of this process stay quiet while this task is open, for up to 3 days.";
     to = contact;
   } else if ($vars.reviewFix?.output?.result === "not_merged") {
-    ask = "Not merged";
+    ask = "Not merged" + thread;
     what = "You approved pull request #" + result.number + ", but GitHub did not merge it: " + (says($vars.reviewFix?.output?.answer || {}) || "no confirmation")
       + "\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.";
   } else if (result.kind === "issue") {
-    ask = "Read the diagnosis";
-    what = "The fix Action found no fix that passes the checks. The diagnosis is in issue #" + result.number + ".";
+    ask = "Read the diagnosis" + thread;
+    what = "The fix Action opened no pull request. Issue #" + result.number + " says why, and what it found."
+      + "\nClose the issue when you are done. While it is open, the Action may only add a comment there when the fault comes back.";
+  } else if (result.kind === "comment") {
+    ask = "Still open on GitHub" + thread;
+    what = "This fault is already open on GitHub as" + thread + ", so the fix Action only added a comment there. There is no open task for" + thread + " from the last 3 days, so maybe nobody is working on it."
+      + "\nIf you still have an older task for" + thread + ", use that one. If not, finish or close" + thread + " on GitHub. While it is open, the Action starts no new fix for this fault.";
   } else if (result.kind === "merged") {
     ask = "Fixed, but the fault is back";
     what = "The fix for this fault, pull request #" + result.number + ", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.";
@@ -344,7 +374,7 @@ function script_explain($vars: FlowVars) {
     title: ask + ": " + ($vars.onIt?.output?.title || f.processName || "unknown process"),
     what: what,
     link: link,
-    process: f.processName || "",
+    process: f.place || f.processName || "",
     application: owner.app || "",
     jobKey: f.jobKey || "",
     jobError: f.error || "",
@@ -376,15 +406,36 @@ function script_configList($vars: FlowVars) {
 
 function script_compare($vars: FlowVars) {
   const f = $vars.start.output.fault;
-  // The part of an error that stays the same when the fault comes back: the exception and the
-  // workflow activities, without ids, dates, times and long numbers. Short numbers stay, because
-  // HTTP 401 and HTTP 503 are different faults.
+  // The part of an error that stays the same when the fault comes back: the exception, the next line
+  // of its message and the place, without ids, dates, times and long numbers. Short numbers stay,
+  // because HTTP 401 and HTTP 503 are different faults. uipath-autofix tells faults apart by the same
+  // parts (canonicalInfo in triage/src/signature.ts). Change both together.
   const essence = (info: string) => {
     const lines = info.split(/\r?\n/);
-    const exception = lines.find((l) => /^\s*[A-Za-z_][\w.`]*(Exception|Error)\b[^:]*:/.test(l));
-    const frames = lines.filter((l) => /^\s*at [^\s"(][^"(]*"[^"]*"\s*$/.test(l));
-    const key = exception === undefined ? frames : [exception].concat(frames);
-    return key.length > 0 ? key.join("\n") : info;
+    const first = lines.findIndex((l) => /^\s*[A-Za-z_][\w.`]*(Exception|Error)\b[^:]*:/.test(l));
+    const activities = lines.filter((l) => /^\s*at [^\s"(][^"(]*".*"\s*$/.test(l));
+    // The robot runs a coded workflow inside an activity of its own: at MainActivityChild "Main".
+    const inCode = activities.length === 0 || activities.some((l) => /^\s*at \S+ActivityChild "/.test(l));
+    const code = inCode ? codePlace(lines) : [];
+    if (first < 0 && activities.length === 0) return info;
+    if (first < 0) return code.concat(inCode ? lines.filter((l) => l.trim() !== "").slice(0, 1) : [], activities).join("\n");
+    // "Validation failed:" says nothing without its next line. Data such as JSON, and a long id, differ each time.
+    const next = lines.slice(first + 1).filter((l) => l.trim() !== "").slice(0, 1).filter((l) => !/^\s*(at |File "|---|[{[<])/.test(l))
+      .map((l) => l.replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, "<id>").replace(/\b(?=[A-Za-z_]*\d[\d_]*[A-Za-z][A-Za-z_]*\d)\w{8,}\b/g, "<id>"));
+    // That line comes last: a long one must not push the activities out of what is compared.
+    return code.concat([lines[first]], activities, next).join("\n");
+  };
+  // Code has no activity names. The innermost function of the project's own code tells two faults with
+  // the same message apart. The path and the line number are left out: they change with each version.
+  const codePlace = (lines: string[]) => {
+    const calls = lines.filter((l) => /^\s*at [^\s"(][^"(]*\(/.test(l) && !/node_modules|node:|\(<anonymous>\)/.test(l));
+    const own = calls.filter((l) => !/^\s*at (System|Microsoft|UiPath|Newtonsoft|CallSite)\./.test(l));
+    // .NET knows the file of the project's own code, but not that of a library.
+    const call = own.find((l) => / in .+:line \d+\s*$/.test(l)) || own[0] || calls[0];
+    if (call !== undefined) return [call.slice(0, call.indexOf("(")).trim().replace(/\bNamespace_\w+/, "Namespace")];
+    const python = lines.filter((l) => /^\s*File "[^"]+", line \d+/.test(l)).reverse();
+    const frame = python.find((l) => !/site-packages|dist-packages|[\\/]lib[\\/]python|[\\/]python\d+[\\/]lib[\\/]|"</i.test(l)) || python[0];
+    return frame === undefined ? [] : [frame.trim().replace(/^File ".*?([^"\\/]+)", line \d+/, "$1")];
   };
   const stable = (info: string) => essence(info).toLowerCase()
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<id>")
@@ -394,9 +445,10 @@ function script_compare($vars: FlowVars) {
     .replace(/\b0x[0-9a-f]+\b/g, "<hex>")
     .replace(/\d{4,}/g, "<n>")
     .replace(/\s+/g, " ").trim().slice(0, 500);
-  // The fault number: equal faults of one process get the same one. It is in every task title.
+  // The fault number: equal faults of one process in one folder get the same one. It is in every task
+  // title. The folder counts, because the same process in another folder may have other accounts.
   const numberOf = (info: string) => {
-    const text = f.processName + "\n" + stable(info);
+    const text = f.processName + "\n" + f.folderId + "\n" + stable(info);
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
     return ("000000" + h.toString(36)).slice(-6);
@@ -412,7 +464,8 @@ function script_compare($vars: FlowVars) {
   const number = numberOf(f.error);
   const others = (f.unseen === true ? [] : $vars.readFaults.output.body.value)
     .filter((j: any) => j.Key !== f.jobKey && j.EndTime)
-    .map((j: any) => ({ id: Number(j.Id), end: String(j.EndTime), info: String(j.Info || ""), number: numberOf(String(j.Info || "")) }));
+    .map((j: any) => ({ id: Number(j.Id), end: String(j.EndTime), info: String(j.Info || "Orchestrator has no error text for this job.") }))
+    .map((j: any) => ({ ...j, number: numberOf(j.info) }));
   const open: string[] = $vars.readTasks.output.body.value
     .map((t: any) => (/\(#([0-9a-z]{6})\)\s*$/.exec(String(t.Title)) || ["", ""])[1])
     .filter((n: string) => n !== "");
@@ -497,12 +550,14 @@ function script_findShot($vars: FlowVars) {
 
 function script_buildJev($vars: FlowVars) {
   const ev = $vars.start.output.fault;
-  // The newest 20 lines; Jev and the people read them oldest to newest.
-  const rows        = $vars.getLogs.output.body.value.slice(0, 20);
-  const logTail = rows.slice().reverse().map((r     ) => "[" + r.Level + "] " + r.Message).join("\n");
+  // The newest 20 lines; Jev and the people read them oldest to newest. Jev refuses a text that is too
+  // long, so it gets the start of a huge error and of a huge line.
+  const rows        = $vars.getLogs.output.body.value.slice(0, 20).reverse();
+  const tail = (max: number) => rows.map((r     ) => "[" + r.Level + "] " + String(r.Message).slice(0, max)).join("\n");
+  const logTail = tail(1e6);
   const state = "Process: " + ev.processName + "\n"
-    + "Error: " + ev.error + "\n"
-    + "Robot log tail, oldest to newest:\n" + logTail;
+    + "Error: " + ev.error.slice(0, 20000) + "\n"
+    + "Robot log tail, oldest to newest:\n" + tail(2000);
   // One option per application mapped to this process in FaultTriageConfig.
   const owners = $vars.start.output.rows;
   const apps = owners
@@ -603,6 +658,7 @@ function script_route($vars: FlowVars) {
   const asked = $vars.askScreen?.output?.asked === true;
   const gem = $vars.askScreen?.output?.answers || {};
   const r2 = (x        ) => Math.round(x * 100) / 100;
+  const file = shot.found ? shot.path + " in bucket " + shot.bucket : "";
 
   const j = {
     isReal: a.is_real.noul,
@@ -662,7 +718,7 @@ function script_route($vars: FlowVars) {
     modelReason: modelReason,
     verdicts: { jev: a, gemini: asked ? gem : null, laneReason: why },
     evidence: {
-      process: ev.processName,
+      process: ev.place || ev.processName,
       jobKey: ev.jobKey,
       error: ev.error,
       logTail: logTail,
@@ -670,7 +726,7 @@ function script_route($vars: FlowVars) {
       jev: ($vars.onIt.output.hint ? $vars.onIt.output.hint + "\n" : "") + jevText,
       screen: screenText,
       reasons: "Lane " + lane + ": " + why + (modelReason ? ". Model " + modelReason : ""),
-      screenshot: asked ? $vars.askScreen?.output?.link : shot.found ? shot.path + " in bucket " + shot.bucket : "none of this job in the robot log",
+      screenshot: asked ? $vars.askScreen?.output?.link + "\nThe link works for 24 hours. The file is " + file + "." : file || "none of this job in the robot log",
     },
     // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.
     dispatchBody: {
@@ -749,6 +805,18 @@ function script_runResult($vars: FlowVars) {
     number: number,
     url: kind === "none" ? "" : repo + (kind === "issue" ? "/issues/" : "/pull/") + number,
   };
+}
+
+function script_sameTask($vars: FlowVars) {
+  // Every task title ends with the number of its fault. The same bug in another folder has another
+  // number but the same pull request or issue: "Approve the fix #7: <process>, ...". The search for the
+  // tasks also finds processes with a longer name, and their #7 is another one, in another repository. The
+  // thread is 0, which matches nothing, when the applications of this process have several repositories.
+  const number = (/\(#[0-9a-z]{6}\)\s*$/.exec($vars.start.output.title) || [""])[0].trim();
+  const thread = new RegExp("^[A-Za-z ]+ #" + Number($vars.start.output.thread) + ": ");
+  const ours = (title: string) => thread.test(title) && title.replace(thread, "").startsWith($vars.start.output.process + ", ");
+  return { found: $vars.readTasksAgain.output.body.value.map((t: any) => String(t.Title).trim())
+    .some((title: string) => (number !== "" && title.endsWith(number)) || ours(title)) };
 }
 
 function script_rejectNote($vars: FlowVars) {

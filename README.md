@@ -18,7 +18,8 @@ flowchart TD
     L -->|not sure| V[Task for the code reviewer]
     L -->|bug in the code| A[Start the fix Action on GitHub]
     A -->|an issue, or the run failed| V
-    A -->|fault already open on GitHub| E
+    A -->|already open on GitHub, nobody has a task for it| V
+    A -->|already open on GitHub, someone has a task for it| E
     A -->|pull request| H{A person approves?}
     H -->|yes| M[Merge]
     H -->|no| N[Post the notes and close the pull request]
@@ -31,27 +32,30 @@ flowchart TD
 
 ## Status
 
-Version **1.0.0** is the first release under the name `UiPathFaultTriage`. No Orchestrator webhook points to it yet. A copy of it was tested with real faults in December 2026: from the webhook to the merged fix, a rejected fix, a repeated fault, and missing access.
+Version **1.0.0** is the first release under the name `UiPathFaultTriage`. No Orchestrator webhook points to it yet. A copy of it, from before the last changes, was tested with real faults in December 2026: from the webhook to the merged fix, a rejected fix, a repeated fault, and missing access.
 
 ## How it decides
 
 1. **Check the message.** It looks the job up in Orchestrator and uses only what it finds there. A job that does not exist or did not fail ends the flow. If it may not see the folder of the job, see [Who runs it](#who-runs-it).
-2. **Is someone already on it?** A fault ends quietly when the same one already failed in the same quarter of an hour, or when a task for it is open that is not older than 3 days. Closing the task lets the next one through. Faults worded differently are compared by Jev: from 0.9 they count as the same, from 0.5 the task gets a hint.
+2. **Is someone already on it?** A fault ends quietly when the same one already failed in the same quarter of an hour, or when a task for it is open that is not older than 3 days. Closing the task lets the next one through. The same error of a process in another folder is another fault. Faults worded differently are compared by Jev: from 0.9 they count as the same, from 0.5 the task gets a hint.
 3. **Find the cause.** The path follows from the probabilities of Jev and, if it was asked, Gemini Decision 1. What the screenshot shows counts first. Without a screenshot, the text decides alone.
-4. **Fix a bug.** It starts the Action, follows that run for up to 12 hours and acts on [the result it reports](https://github.com/marcelocruzrpa/uipath-autofix#what-you-get).
+4. **Fix a bug.** It starts the Action, follows that run for up to 12 hours and acts on [the result it reports](https://github.com/marcelocruzrpa/uipath-autofix#what-you-get). While a fault is open on GitHub, the Action starts no second fix for it. So close an issue there when you are done with it.
 5. **Merge.** Only the commit that was approved. If the pull request changed or GitHub refuses, a person gets a task. One that was already merged by hand counts as merged.
 
 On the canvas, each step is one or two sub-flows, with a note above it that says what it does. The decisions between them are on the main flow, so it can be read from left to right.
 
 **Whatever needs a person becomes one task** that says what happened, with a link. If an owner is missing or the flow itself breaks, that is the contact in `cfgContact`.
 
-**It only ends without a task** when there is nothing to do: the job is unknown or did not fail, the process has no rows in the table, someone is already on it, Jev reads no real issue, or the problem is already open on GitHub.
+**It only ends without a task** when there is nothing to do: the job is unknown or did not fail, the process has no rows in the table, someone is already on it, or Jev reads no real issue.
 
 **Personal data, and known keys and tokens,** are removed from the text before it goes to GitHub, with the same patterns as `scripts/lib/scrub.mjs` in uipath-autofix. Change both together. This is pattern matching, so it misses things, such as a person's name. Passwords are not recognised: a robot must not log them. Jev and Gemini Decision 1 get the data as it is.
 
 ## What it needs
 
 **Connections** in Integration Service: HTTP Webhook, UiPath Orchestrator, GitHub, TypeSafe, and an HTTP connection for Gemini Decision 1.
+
+- **GitHub** needs write access to the project repos: the flow starts workflows, and it comments on, closes and merges pull requests.
+- **Gemini Decision 1:** the base URL is `https://generativelanguage.googleapis.com`, and the API key goes into the header `x-goog-api-key`.
 
 **One Data Fabric table**, `FaultTriageConfig`, with a row for each application that a process uses:
 
@@ -97,15 +101,19 @@ The connections in the flow belong to one UiPath tenant. To use others, link the
 | The folder of the connections | *Automation User* | To use the connections. A robot account cannot use those in a personal workspace |
 | Each folder with processes to watch | A role of your own with **View** on Jobs, Logs and Processes. For screenshots also on Storage Buckets and Storage Files | The Orchestrator connection acts as the account that runs the flow, not as the person who signed in |
 
-The reader role from the [uipath-autofix setup](https://github.com/marcelocruzrpa/uipath-autofix/blob/main/docs/SETUP.md) works for the watched folders.
+The reader role from the [uipath-autofix setup](https://github.com/marcelocruzrpa/uipath-autofix/blob/main/docs/SETUP.md) works for the watched folders. For screenshots, add **View** on Storage Buckets and Storage Files.
+
+**Everyone who gets tasks** needs access to the flow's folder too, with **View** and **Edit** on Tasks: the owners in `FaultTriageConfig` and the contact. Orchestrator can't assign a task to anyone else. `uip tasks users --folder-path "<the flow's folder>"` lists who can get one. In your personal workspace that is only you.
 
 **If you forget a watched folder,** the contact gets a task "Give access". The flow recognises the process by the name of its package, because the webhook message does not have the name of the process. If you gave the process another name than its project, the fault ends without a task. So let a process fail once after you add a folder.
 
 ## Deploy it
 
-1. Create the five connections, in a folder that the account may use.
-2. Build the package with `scripts/pack.sh` (see [Change it](#change-it)) and publish it: `uip solution publish dist/UiPathFaultTriage_<version>.zip`.
-3. Link your connections. Without this step, the deployment creates five empty ones and waits:
+1. Create the table `FaultTriageConfig` from `data-fabric/` and fill in its rows.
+2. For a folder of its own, create the robot account and give it the tenant role, the role in the folder of the connections and the one in each watched folder (see [Who runs it](#who-runs-it)). In your personal workspace you don't need this step.
+3. Create the five connections, in a folder that the account may use.
+4. Build the package with `scripts/pack.sh` (see [Change it](#change-it)) and publish it: `uip solution publish dist/UiPathFaultTriage_<version>.zip`.
+5. Link your connections. Without this step, the deployment creates five empty ones and waits:
 
    ```bash
    uip solution deploy config get UiPathFaultTriage --package-version <version> -d config.json
@@ -116,8 +124,9 @@ The reader role from the [uipath-autofix setup](https://github.com/marcelocruzrp
 
    For your personal workspace, add `--personal-workspace` to `publish`, `config get` and `deploy run`.
 
-4. Check that the trigger in the new folder is on.
-5. Create an Orchestrator webhook for the event `job.faulted` with the address of your HTTP Webhook connection: `uip is webhooks config uipath-http-webhook --connection-id <id>`. Keep the address to yourself: whoever has it can send messages to the flow.
+6. Give the robot account its two roles in the new folder, and the people who get tasks their access. Without the roles the trigger fires but the flow doesn't start, and only the history of the trigger shows that.
+7. Check that the trigger in the new folder is on, and that no older copy of the flow listens to the same webhook connection. Otherwise each fault is handled twice.
+8. Create an Orchestrator webhook for the event `job.faulted` with the address of your HTTP Webhook connection: `uip is webhooks config uipath-http-webhook --connection-id <id>`. Keep the address to yourself: whoever has it can send messages to the flow.
 
 ## Change it
 
@@ -135,8 +144,10 @@ node --test tests/flow.test.mjs                           # needs Node 22.18 or 
 FAULTTRIAGE_CONTACT=<e-mail> scripts/pack.sh 1.0.0        # solution/ -> dist/
 ```
 
-- **The contact** (`cfgContact`) is a placeholder in this repo. `pack.sh` fills in the real address.
+- **The contact** (`cfgContact`) is a placeholder in this repo. `pack.sh` fills in the real address. The package also holds the name and e-mail address of the person who is signed in to `uip`, so don't share it outside your tenant.
 - **CLI version:** `uip` 1.207.0 cannot pack this flow. 1.208.0-preview.439 can. 1.209.0-preview.478 needs `@uipath/maestro-builder-sdk` 6.131.4 or newer.
+- **Retries** are set with `retryCount` in the source. `build.sh` gives them the names that the package keeps.
+- **What makes two faults the same** is decided here and in `triage/src/signature.ts` of uipath-autofix. Change both together.
 - **Settings** are the variables that start with `cfg`: the models, the thresholds and the name of the Action's workflow file. The thresholds were measured on one version of Jev, so [measure again](tests/jev/README.md) before you change them, a question or the version.
 - **Package from this repo, not from Studio Web.** Its designer drops the filter of the webhook trigger when it saves.
 - **Test on a copy** with new solution and project ids. `uip maestro flow debug` on the real solution overwrites the one in Studio Web.
