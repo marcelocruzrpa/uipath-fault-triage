@@ -11,9 +11,25 @@ test('facts come from Orchestrator, not from the message',()=>{const f=facts(hoo
 test('refuses: unknown job, job that did not fail, unreadable message, unknown folder',()=>{
   assert.equal(facts(hook(),found(null)).known,false); assert.equal(facts(hook(),found({...job,State:'Successful'})).known,false);
   for(const b of ['','{','null','[]','{"Job":{"Key":"1 or true"}}']){const e=event(b); assert.equal(e.jobKey,'00000000-0000-0000-0000-000000000000',b); assert.equal(e.folderId,'0');}
-  for(const status of [400,403,404]) assert.equal(facts(hook(),{error:true,output:{status}}).known,false);});
+  for(const status of [400,403,404]) assert.equal(facts(hook(),{error:true,output:{status,message:'Received failure from vendor system'}}).known,false);});
 test('a broken Orchestrator is not a refusal, and the error names the job',()=>assert.throws(()=>facts(hook(),{error:true,output:{status:502,message:'Bad gateway'}}),new RegExp(K+'.*502.*Bad gateway')));
+test('a connection that the flow may not use is not a refusal, and the error says why',()=>{ // the real answer of 2026-12-17
+  const refused={code:'403',message:'Integration Services operation failed',detail:"Unified HttpRequest failed with status code '403', message: Forbidden instance 1 for user 2",status:403};
+  assert.throws(()=>facts(hook(),{error:true,output:refused}),new RegExp(K+' \\(403\\)\\. Integration Services operation failed · .*Forbidden instance'));
+  for(const status of [400,401,404]) assert.throws(()=>facts(hook(),{error:true,output:{status}}));});
+const noFolder={error:true,output:{status:400,message:'Received failure from vendor system',detail:'HTTP Status: 400 - Folder does not exist or the user does not have access to the folder.'}};
+const named=(ProcessKey)=>hook({Job:{Key:K,Release:{ProcessKey}}});
+test('no access to the folder: the package of the message is kept, only to look it up in the table',()=>{
+  let f=facts(named('Shop.Rpa.Order.Totals'),noFolder); assert.equal(f.known,false); assert.equal(f.unseen,true); assert.equal(f.processName,'Shop.Rpa.Order.Totals'); assert.equal(f.error,'FaultTriage cannot see folder 1234567.'); assert.equal(f.jobId,0);
+  assert.equal(facts(hook(),found(null)).unseen,false); assert.equal(facts(hook(),found(null)).processName,''); assert.equal(facts(hook(),found(job)).unseen,false);
+  for(const k of [undefined,null,7,{a:1}]) assert.equal(facts(named(k),noFolder).processName,''); assert.equal(facts(named('x'.repeat(500)),noFolder).processName.length,100);});
+test('no access: a package belongs to the rows of its process, with or without a solution, and to no others',()=>{
+  const l=(id,...names)=>F.script_configList({start:{output:{unseen:true,processName:id}},allRows:{output:{results:names.map(processName=>({processName,appName:processName}))}}}).results.map(x=>x.appName);
+  assert.deepEqual(l('My.Shop.Rpa.Order.Totals','Order Totals','Totals2','InvoiceEntry'),['Order Totals']); assert.deepEqual(l('InvoiceEntry','InvoiceEntry','Entry'),['InvoiceEntry']); assert.deepEqual(l('shop.rpa.ordertotals','OrderTotals'),['OrderTotals']);
+  assert.deepEqual(l('Shop.Rpa.MyOrderTotals','OrderTotals'),[]); assert.deepEqual(l('','OrderTotals','',null),[]); assert.deepEqual(l('Shop.Rpa.X','',null,'  '),[]);
+  assert.throws(()=>F.script_configList({start:{output:{unseen:true,processName:'x'}}}),/returned no list/);});
 test('a quote in the process name does not break the search for its tasks',()=>assert.match(facts(hook(),found({...job,ReleaseName:"O'Neil"})).tasksFilter,/contains\(Title, 'O''Neil'\)/));
+test('an open task counts for 3 days before the fault, then the fault goes through',()=>assert.match(facts(hook(),found(job)).tasksFilter,/^Status ne 'Completed' and contains\(Title, 'AutofixDemo'\) and CreationTime ge 2026-11-20T12:55:48\.243Z$/));
 const cmp=(me,others=[],titles=[],cfg=0)=>F.script_compare({start:{output:{sameFault:cfg,fault:{jobKey:K,jobId:9,processName:'AutofixDemo',error:NRE,faultedAt:'2026-11-23T12:55:48.243Z',...me}}},readFaults:{output:{body:{value:others}}},readTasks:{output:{body:{value:titles.map(Title=>({Id:1,Title}))}}}});
 const o=(EndTime,Info=NRE,Id=5)=>({Id,Key:'k'+EndTime+Id,EndTime,Info});
 test('the six real faults: the first in each quarter goes on',()=>{const T=['12:03:19.707','12:44:56.987','12:49:39.210','12:50:59.143','12:54:14.660','12:55:48.243'].map(t=>`2026-11-23T${t}Z`);
@@ -112,6 +128,13 @@ test('explain: a missing owner or repository goes to the contact',()=>{
   assert.match(ex({findOwner:{output:noRepo},route:{output:{lane:'unsure',evidence:{},verdicts:{}}}}).title,/^Decide what to do/);
   e=ex(noOwner({matches:0,app:''})); assert.equal(e.to,'me@x'); assert.match(e.title,/^Add the owner/); assert.match(e.what,/not clear which application of process P failed/);
   assert.match(ex(noOwner({matches:2})).what,/has 2 rows for process P, application A\. It needs exactly one\./); assert.match(ex(noOwner({matches:1})).what,/has no codeReviewer for process P, application A/);});
+test('no access: one task for the contact, and more faults of the process stay quiet while it is open',()=>{
+  const fault=facts(named('Shop.Rpa.OrderTotals'),noFolder), run=(titles,readFaults=noFolder,f=fault)=>F.script_compare({start:{output:{sameFault:0.9,fault:f}},readFaults,readTasks:{output:{body:{value:titles.map(Title=>({Id:1,Title}))}}}});
+  const first=run([]); assert.equal(first.quiet,false); assert.equal(first.askSame,false);
+  const e=F.script_explain({cfgContact:'me@x',check:{output:{known:false,unseen:true,fault}},onIt:{output:{title:first.title}}});
+  assert.equal(e.to,'me@x'); assert.match(e.title,/^Give access: Shop\.Rpa\.OrderTotals, FaultTriage cannot see folder 1234567\. \(#\w{6}\)$/); assert.match(e.what,/read access to the jobs and logs/); assert.equal(e.jobKey,K);
+  assert.equal(run([e.title]).quiet,true); assert.match(fault.tasksFilter,/contains\(Title, 'Shop\.Rpa\.OrderTotals'\)/);
+  assert.throws(()=>run([],{error:true,output:{status:502,message:'Bad gateway'}},facts(hook(),found(job))),/earlier faults \(502\)\. Bad gateway/);});
 test('explain: when a step breaks, the contact reads which one and why',()=>{
   let e=F.script_explain({cfgContact:'me@x',check:{error:{message:'Error invoking script task',detail:'Orchestrator did not return job '+K+' (502)'}}});
   assert.equal(e.to,'me@x'); assert.match(e.title,/^FaultTriage stopped: unknown process/); assert.match(e.what,new RegExp('Step: Looking up the job in Orchestrator\nProblem: .*'+K+' \\(502\\)'));
