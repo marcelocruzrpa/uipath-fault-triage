@@ -1,6 +1,6 @@
 # Jev's thresholds
 
-33 written faults and 20 pairs of faults, each asked twice to `jev-1.14.0`. The results set the thresholds for Jev in the flow (the `cfg` variables, see [Change it](../../README.md#change-it)). All faults are made up.
+33 written faults and 20 pairs of faults, each asked twice to `jev-1.14.0`. The results set the thresholds for Jev in the flow (the `cfg` variables, see [AGENTS.md](../../AGENTS.md)). All faults are made up.
 
 Run the commands in this folder, with Python 3 and Node 22.18 or newer:
 

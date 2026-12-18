@@ -25,12 +25,6 @@ flowchart TD
 - **Claude** writes the fix, in the [uipath-autofix](https://github.com/marcelocruzrpa/uipath-autofix) GitHub Action. The flow picks the model: Sonnet for a small fix, Opus for the rest.
 - **The code reviewer** approves every merge, in Action Center.
 
-## Status
-
-Version **1.0.0** is the first release of the solution `UiPathFaultTriage`, which holds the flow `FaultTriage`. It is deployed, but no live faults are sent to it yet. Versions 1.0.5 to 1.0.7 belong to the solution's former name, `CodingAgentTriage`.
-
-Copies of it were tested with real faults in December 2026: from the webhook to the merged fix, a rejected fix, a repeated fault, and a coded workflow. All tests ran in one UiPath tenant, not yet in another one. What a fix costs: [uipath-autofix](https://github.com/marcelocruzrpa/uipath-autofix#status).
-
 ## How it decides
 
 An Orchestrator webhook sends a message for each failed job. Then:
@@ -101,7 +95,7 @@ Failure screenshot uploaded to bucket <bucket> as <job key>.png
 
 ## Deploy it
 
-You need bash, Node 22.18 or newer, and `uip` signed in with `uip login`. Which `uip` and builder SDK: see [Change it](#change-it).
+You need bash, Node 22.18 or newer, and `uip` signed in with `uip login`. Which `uip` and builder SDK: see [AGENTS.md](AGENTS.md).
 
 1. Set up each project repo, and the External Application that lets the Action read Orchestrator: [SETUP.md](https://github.com/marcelocruzrpa/uipath-autofix/blob/main/docs/SETUP.md).
 2. Create the table `FaultTriageConfig` from `data-fabric/` and fill in its rows.
@@ -138,32 +132,6 @@ You need bash, Node 22.18 or newer, and `uip` signed in with `uip login`. Which 
 - Gemini Decision 1 gets the screenshot as it is. The notes of a code reviewer who rejects a fix are posted on the pull request as written.
 - Keep the address of the webhook connection to yourself: whoever has it can send messages to the flow. The flow trusts nothing in a message: it only uses it to look up the job.
 - Where fault data goes, and how the Action handles it: [SECURITY.md](https://github.com/marcelocruzrpa/uipath-autofix/blob/main/docs/SECURITY.md).
-
-## Change it
-
-| Path | What |
-|---|---|
-| `source/FaultTriage.flow.ts` | The readable source of the flow, for the UiPath Maestro builder SDK |
-| `source/definitions.ts` | The versions of the UiPath nodes that the flow uses. Not edited by hand |
-| `solution/` | The solution that gets deployed. `FaultTriage.flow` is built from the source |
-| `scripts/` | Build and package |
-| `tests/` | Tests of the flow's scripts, and the measurement behind the Jev thresholds |
-
-```bash
-scripts/build.sh                                          # source -> solution/
-node --test tests/flow.test.mjs                           # needs Node 22.18 or newer
-FAULTTRIAGE_CONTACT=<e-mail> scripts/pack.sh 1.0.0        # solution/ -> dist/
-```
-
-- **The contact** (`cfgContact`) is a placeholder in this repo. `pack.sh` fills in the real address.
-- **CLI and SDK:** `uip` 1.207.0 cannot pack this flow; 1.208.0-preview.439 can. `uip` takes `@uipath/maestro-builder-sdk` from the global npm folder, and from 1.209.0-preview.478 on it has to be 6.131.4 or newer.
-- **Retries** are set with `retryCount` in the source. `build.sh` gives them the names that the package keeps.
-- **What makes two faults the same** is decided here and in `triage/src/signature.ts` of uipath-autofix. Change both together.
-- **Settings** are the variables that start with `cfg`: the models, the thresholds and the name of the Action's workflow file. Jev's thresholds were measured on `jev-1.14.0`: [measure again](tests/jev/README.md) before you change one of them, a question to Jev or `cfgJevModel`. The thresholds for asking Gemini Decision 1 and for its answers were not measured.
-- **Package from this repo, not from Studio Web.** Its designer drops the filter of the webhook trigger when it saves.
-- **The canvas:** each step of [How it decides](#how-it-decides) has its sub-flows and a note above it. The decisions and the final task are on the main flow, which reads from left to right. The layout is in the source. The button in Studio Web that arranges the steps leaves the notes where they are, so they no longer fit. Undo it, or upload again.
-- **Test on a copy** with new solution and project ids. `uip maestro flow debug` on the real solution overwrites the one in Studio Web.
-- **The webhook is the only start**, and `uip` can't send it a message. In the copy, replace the `.trigger(...)` line with `.input({ request_body: types.string })` and pass the message of a job that really failed.
 
 ## Related
 
