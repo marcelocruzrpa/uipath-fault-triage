@@ -6,25 +6,18 @@ Decides what to do when a UiPath job fails, and sees it through.
 
 ```mermaid
 flowchart TD
-    O[Orchestrator job faults] --> U{A failed job of a process in the table?}
-    U -->|no| E[End]
-    U -->|yes| K{Is someone already on it?}
-    K -->|yes| E
-    K -->|no| J[Jev reads the error and the logs]
+    F[A job fails] --> Q{New fault of a process in the table?}
+    Q -->|no| E[End]
+    Q -->|yes| J[Jev reads the error and the log, Gemini the screenshot if needed]
     J -->|no real issue| E
-    J -->|the text is enough| L{What is the cause?}
-    J -->|failed on a screen, with a screenshot, text not enough| G[Gemini Decision 1 looks at the screenshot]
-    G --> L
-    L -->|a system is down| P[Task for the platform owner]
-    L -->|sign-in problem| C[Task for the credentials owner]
-    L -->|not sure| V[Task for the code reviewer]
-    L -->|bug in the code| A[Start the uipath-autofix Action on GitHub]
-    A -->|an issue, no result, or a merged fix that failed again| V
-    A -->|already open on GitHub, nobody has a task for it| V
-    A -->|already open on GitHub, someone has a task for it| E
-    A -->|pull request| H{The code reviewer approves?}
-    H -->|yes| M[Merge]
-    H -->|no| N[Post the notes and close the pull request]
+    J -->|system down| P[Task for the platform owner]
+    J -->|sign-in problem| C[Task for the credentials owner]
+    J -->|not sure| V[Task for the code reviewer]
+    J -->|bug| A[uipath-autofix tries a fix]
+    A -->|no pull request| V
+    A -->|pull request| R{Code reviewer approves?}
+    R -->|yes| M[Merge]
+    R -->|no| N[Close it with the notes]
 ```
 
 - **Jev** (TypeSafe) reads the text and answers with probabilities. Fixed rules in the flow turn those into a path.
