@@ -47,13 +47,13 @@
         "ConnectionId": {
           "defaultValue": "1b00a5d4-57c9-4791-b828-f84e61fd369f",
           "isExpression": false,
-          "displayName": "uipath-uipath-http connection"
+          "displayName": "uipath-typesafe-typesafe connection"
         }
       },
       "metadata": {
         "ActivityName": "Ask Jev if it is about the same",
         "BindingsVersion": "2.2",
-        "DisplayLabel": "uipath-uipath-http connection",
+        "DisplayLabel": "uipath-typesafe-typesafe connection",
         "UseConnectionService": "true",
         "Connector": "uipath-typesafe-typesafe"
       }
@@ -70,7 +70,7 @@
         }
       },
       "metadata": {
-        "ActivityName": "Ask Gemini Screen Analysis",
+        "ActivityName": "Ask Gemini which screen it is",
         "BindingsVersion": "2.2",
         "DisplayLabel": "uipath-uipath-http connection",
         "UseConnectionService": "true",
@@ -113,11 +113,11 @@
       "metadata": {
         "UseConnectionService": "true",
         "Connector": "uipath-http-webhook",
-        "ActivityName": "HTTP Webhook",
+        "ActivityName": "Receive the fault webhook",
         "BindingsVersion": "2.2",
         "ObjectName": "HTTP_WEBHOOK",
         "Operation": "GENERIC",
-        "FilterExpression": "((contains(request_body,'job.faulted'))&&(contains(request_body,'InvoiceEntry')))"
+        "FilterExpression": "((contains(request_body,'job.faulted')))"
       }
     }
   ]
