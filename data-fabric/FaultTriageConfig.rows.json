@@ -6,7 +6,7 @@
     "platformOwner": "owner@example.com",
     "credentialsOwner": "owner@example.com",
     "codeReviewer": "owner@example.com",
-    "repo": "marcelocruzrpa/invoice-entry-demo"
+    "repo": "<owner>/<name>"
   },
   {
     "processName": "InvoiceEntry",
@@ -15,6 +15,6 @@
     "platformOwner": "owner@example.com",
     "credentialsOwner": "owner@example.com",
     "codeReviewer": "owner@example.com",
-    "repo": "marcelocruzrpa/invoice-entry-demo"
+    "repo": "<owner>/<name>"
   }
 ]
