@@ -1,5 +1,5 @@
 // Tests of the flow's scripts: node --test tests/flow.test.mjs
-import assert from 'node:assert/strict'; import {readFileSync} from 'node:fs'; import {test} from 'node:test'; import {stripTypeScriptTypes} from 'node:module'; import {F} from './functions.mjs';
+import assert from 'node:assert/strict'; import {readFileSync, readdirSync, statSync} from 'node:fs'; import {test} from 'node:test'; import {stripTypeScriptTypes} from 'node:module'; import {F} from './functions.mjs';
 const K='11111111-2222-4333-8444-555555555555';
 const NRE='Object reference not set to an instance of an object.\r\n\r\nin Main.xaml\r\n    at Assign "Normalize Customer Note"\r\n    at Main "Main"\r\n\r\nSystem.NullReferenceException: Object reference not set to an instance of an object.\r\n   at X.Y()';
 const hook=(o={})=>JSON.stringify({Type:'job.faulted',OrganizationUnitId:1234567,Job:{Key:K,Info:'made up',EndTime:'2026-11-23T12:55:48.243Z',Release:{Name:'Evil',ProcessKey:'Evil'}},...o});
@@ -180,3 +180,7 @@ test('the built flow is the one of this source, and its retries have the names t
   const bodies=[...stripTypeScriptTypes(source).matchAll(/^function (script_\w+)\(\$vars\s*\) \{\n([^]*?)\n\}$/gm)]; assert.equal(bodies.length,built.length);
   for(const [,name,body] of bodies) assert.ok(built.some(b=>b.includes(plain(body))),name+' was changed after the last build: run scripts/build.sh');
   for(const post of ['dispatch','merge','commentReject','closePr']) assert.doesNotMatch(source.split('.step("'+post+'"')[1].split('.step')[0],/retryCount/,post);});
+// The repo is public. The contact and the owners stay placeholders: scripts/pack.sh fills in the contact.
+test('no real e-mail address in the source, the solution or the rows, and the contact placeholder once in the flow',()=>{const at=(p)=>new URL('../'+p,import.meta.url);
+  for(const dir of ['source','solution','data-fabric']) for(const f of readdirSync(at(dir),{recursive:true})){const p=dir+'/'+f.replace(/\\/g,'/'); if(statSync(at(p)).isFile()) for(const [a] of readFileSync(at(p),'utf8').matchAll(/[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/g)) assert.match(a,/@example\.com$/,p);}
+  for(const p of ['source/FaultTriage.flow.ts','solution/FaultTriage/FaultTriage.flow']) assert.equal(readFileSync(at(p),'utf8').split('"owner@example.com"').length,2,p);});

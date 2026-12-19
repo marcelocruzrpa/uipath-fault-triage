@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git clean *)",
+      "Bash(git stash drop *)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Edit(/.claude/**)"
+    ],
+    "ask": [
+      "Bash(gh pr merge *)",
+      "Bash(uip maestro flow debug *)",
+      "Bash(uip solution upload *)",
+      "Bash(uip solution publish *)",
+      "Bash(uip solution deploy *)",
+      "Bash(uip solution delete *)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/check.mjs\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}
