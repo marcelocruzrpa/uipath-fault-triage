@@ -25,5 +25,10 @@ let changed = 0;
 if (changed === 0) throw new Error('No retryCount found. If the SDK writes the new names itself now, remove this step.');
 fs.writeFileSync(file, JSON.stringify(flow, null, 2) + '\n');
 console.log(`${changed} steps retry`);
+// Which source this build is of. The tests work it out in the same way, and fail when the source has changed since.
+const hash = require('node:crypto').createHash('sha256');
+for (const name of fs.readdirSync('.').filter((f) => f.endsWith('.ts')).sort()) hash.update(name + '\n' + fs.readFileSync(name, 'utf8').replace(/\r\n/g, '\n'));
+fs.writeFileSync('built.sha256', hash.digest('hex') + '\n');
 JS
 cp FaultTriage.flow bindings_v2.json "$project/"
+cp built.sha256 "$root/source/"

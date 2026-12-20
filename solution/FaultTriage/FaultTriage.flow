@@ -3684,6 +3684,38 @@
             }
           ]
         }
+      },
+      "handleCustomization": {
+        "groups": [
+          {
+            "position": "right",
+            "visible": true,
+            "handles": [
+              {
+                "id": "outcome-done",
+                "type": "source",
+                "handleType": "output",
+                "label": "Done",
+                "showButton": true,
+                "constraints": {
+                  "forbiddenTargetCategories": [
+                    "trigger"
+                  ]
+                }
+              },
+              {
+                "id": "error",
+                "label": "Error",
+                "type": "source",
+                "handleType": "output",
+                "visible": "{inputs.errorHandlingEnabled}",
+                "constraints": {
+                  "maxConnections": 1
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -6818,24 +6850,6 @@
             }
           ],
           "visible": true
-        },
-        {
-          "position": "top",
-          "customPositionAndOffsets": {
-            "right": 36,
-            "width": 22
-          },
-          "handles": [
-            {
-              "id": "timeout",
-              "label": "Timeout",
-              "type": "source",
-              "handleType": "output",
-              "visible": "{inputs.timeLimitEnabled}",
-              "labelVisibility": "hover"
-            }
-          ],
-          "visible": true
         }
       ],
       "model": {
@@ -6919,6 +6933,20 @@
                 "component": "hitl-schema-editor",
                 "label": "Task Schema",
                 "description": "Define the input and output parameters for this task"
+              }
+            ]
+          },
+          {
+            "id": "decision-schema",
+            "title": "Decision schema",
+            "collapsible": true,
+            "defaultExpanded": true,
+            "fields": [
+              {
+                "name": "inputs.enableDecisionSchema",
+                "type": "switch",
+                "label": "Enable decision schema",
+                "description": "Adds resolution, reason, and rationale fields to the task schema, following the Decision Object Model."
               }
             ]
           },
@@ -20156,6 +20184,50 @@
                 }
               ]
             }
+          },
+          "handleCustomization": {
+            "groups": [
+              {
+                "position": "right",
+                "visible": true,
+                "handles": [
+                  {
+                    "id": "outcome-approve-merge",
+                    "type": "source",
+                    "handleType": "output",
+                    "label": "Approve merge",
+                    "showButton": true,
+                    "constraints": {
+                      "forbiddenTargetCategories": [
+                        "trigger"
+                      ]
+                    }
+                  },
+                  {
+                    "id": "outcome-reject",
+                    "type": "source",
+                    "handleType": "output",
+                    "label": "Reject",
+                    "showButton": true,
+                    "constraints": {
+                      "forbiddenTargetCategories": [
+                        "trigger"
+                      ]
+                    }
+                  },
+                  {
+                    "id": "error",
+                    "label": "Error",
+                    "type": "source",
+                    "handleType": "output",
+                    "visible": "{inputs.errorHandlingEnabled}",
+                    "constraints": {
+                      "maxConnections": 1
+                    }
+                  }
+                ]
+              }
+            ]
           }
         },
         {

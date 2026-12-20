@@ -1,0 +1,17 @@
+# The flow's tests, for every pull request and every change of main.
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22 # the tests need 22.18 or newer
+      - run: node --test tests/flow.test.mjs

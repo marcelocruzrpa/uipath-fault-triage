@@ -1,5 +1,5 @@
 // Tests of the flow's scripts: node --test tests/flow.test.mjs
-import assert from 'node:assert/strict'; import {readFileSync, readdirSync, statSync} from 'node:fs'; import {test} from 'node:test'; import {stripTypeScriptTypes} from 'node:module'; import {F} from './functions.mjs';
+import assert from 'node:assert/strict'; import {createHash} from 'node:crypto'; import {readFileSync, readdirSync, statSync} from 'node:fs'; import {test} from 'node:test'; import {stripTypeScriptTypes} from 'node:module'; import {F} from './functions.mjs';
 const K='11111111-2222-4333-8444-555555555555';
 const NRE='Object reference not set to an instance of an object.\r\n\r\nin Main.xaml\r\n    at Assign "Normalize Customer Note"\r\n    at Main "Main"\r\n\r\nSystem.NullReferenceException: Object reference not set to an instance of an object.\r\n   at X.Y()';
 const hook=(o={})=>JSON.stringify({Type:'job.faulted',OrganizationUnitId:1234567,Job:{Key:K,Info:'made up',EndTime:'2026-11-23T12:55:48.243Z',Release:{Name:'Evil',ProcessKey:'Evil'}},...o});
@@ -172,6 +172,10 @@ test('no output of a sub-flow has the name of one of its steps or variables',()=
   const flows=source.split(/^(?=const \w+Flow = flow\()/m).slice(1).map(f=>f.slice(0,f.indexOf(';\n'))); assert.equal(flows.length,(source.match(/subflow\(\w+Flow,/g)||[]).length);
   for(const f of flows){const outputs=[...f.match(/\.output\(\{(.*?)\}\)/)[1].matchAll(/(\w+):/g)].map(m=>m[1]), names=[...f.matchAll(/\.(?:step|stepSwitch|branch|switch|doWhile|var)\("(\w+)"/g)].map(m=>m[1]);
     assert.ok(outputs.length>0&&names.length>1); assert.deepEqual(outputs.filter(o=>names.includes(o)),[],f.slice(0,40));}});
+// scripts/build.sh notes which source it built. A change to the wiring, a threshold or the layout needs a new build too.
+test('the solution was built from this source',()=>{const at=(f)=>new URL('../source/'+f,import.meta.url), hash=createHash('sha256');
+  for(const name of readdirSync(at('')).filter((f)=>f.endsWith('.ts')).sort()) hash.update(name+'\n'+readFileSync(at(name),'utf8').replace(/\r\n/g,'\n'));
+  assert.equal(readFileSync(at('built.sha256'),'utf8').trim(),hash.digest('hex'),'the source was changed after the last build: run scripts/build.sh');});
 // Packing drops retryCount without a word, see scripts/build.sh.
 test('the built flow is the one of this source, and its retries have the names that the package keeps',()=>{const text=readFileSync(new URL('../solution/FaultTriage/FaultTriage.flow',import.meta.url),'utf8'), source=readFileSync(new URL('../source/FaultTriage.flow.ts',import.meta.url),'utf8');
   assert.doesNotMatch(text,/"retryCount"/); const n=(text.match(/"retryEnabled": true/g)||[]).length; assert.ok(n>0); assert.equal(n,(source.match(/retryCount: \d/g)||[]).length); assert.equal((text.match(/"retryInitialDelay": "PT1M"/g)||[]).length,n);
