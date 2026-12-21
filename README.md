@@ -35,7 +35,7 @@ An Orchestrator webhook sends a message for each failed job. Then:
 4. **Fix a bug.** Only if the code reviewer and the repository are known. It starts the Action, follows that run for up to 12 hours and acts on [the result it reports](https://github.com/marcelocruzrpa/uipath-autofix#what-you-get). The Action starts no second fix for a fault that is already [tracked on GitHub](https://github.com/marcelocruzrpa/uipath-autofix#already-tracked-faults). So close an issue there when you are done with it.
 5. **Merge.** Only the commit that was approved. If the pull request changed or GitHub refuses, a person gets a task. One that was already merged by hand counts as merged. Merging does not deploy: publish the fixed package as usual.
 
-**Whatever needs a person becomes one task** that says what happened, with a link to the run, pull request or issue when there is one. If an owner or the repository is missing, or the flow itself breaks, the task goes to the contact: the e-mail address you give when you build the package.
+**Whatever needs a person becomes one task** that says what happened, with a link to the run, pull request or issue when there is one. If an owner or the repository is missing, an owner is not one e-mail address, the task cannot be given to its person, or the flow itself breaks, the task goes to the contact: the e-mail address you give when you build the package.
 
 **It only ends without a task** when the job is unknown, did not fail or is in a folder that the flow may not see, when the process has no rows in the table, when someone is already on it, or when Jev reads no real issue.
 

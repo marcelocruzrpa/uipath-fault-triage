@@ -21,7 +21,7 @@
       },
       "display": {
         "label": "Receive the fault webhook",
-        "icon": "https://alpha.uipath.com/311c6049-4966-4ef2-a6f3-8ceccaf38d54/studio_/typecache/icons/1177fb24ca64146fbb9be417dffa2b01231e5947ab25a506cee199f7ca84dd97.svg"
+        "icon": "https://staging.uipath.com/20ea6786-a090-4701-b387-8586358a2e7e/studio_/typecache/icons/afa017b350ae71500cb30aeccc90a0c437be76420db995da4caad5ff06ab8d19.svg"
       },
       "model": {
         "type": "bpmn:StartEvent",
@@ -1742,6 +1742,9 @@
             "ownerMissing": {
               "type": "boolean"
             },
+            "ownerInvalid": {
+              "type": "string"
+            },
             "repo": {
               "type": "string"
             },
@@ -1795,7 +1798,7 @@
         }
       },
       "inputs": {
-        "script": "\n  const lane = $vars.route.output.lane;\n  const column = lane === \"infra\" ? \"platformOwner\" : lane === \"creds\" ? \"credentialsOwner\" : \"codeReviewer\";\n  // Jev's pick counts only for a mapped application and from cfgAppPick up.\n  const answer = $vars.askText.output.answers.app;\n  const picked = $vars.askText.output.apps.find((x) => answer && x.key === answer.choice);\n  const appProbability = picked ? answer.probabilities[picked.key] : 0;\n  const app = picked && appProbability >= $vars.cfgAppPick ? picked.name : \"\";\n  const all = $vars.config.output.rows;\n  // An unsure fault often does not name its application. It can still go to a person when all\n  // applications of the process have the same code reviewer.\n  const oneReviewer = all.every((r     ) => r.codeReviewer === all[0].codeReviewer);\n  const rows = lane === \"unsure\" && app === \"\" && oneReviewer ? all.slice(0, 1) : all.filter((r     ) => r.appName === app);\n  const row      = rows.length === 1 ? rows[0] : {};\n  const ownerEmail = row[column] || \"\";\n  const repo = row.repo || \"\";\n  return {\n    app: app,\n    appProbability: appProbability,\n    ownerColumn: column,\n    ownerEmail: ownerEmail,\n    matches: rows.length,\n    ownerMissing: ownerEmail === \"\",\n    repo: repo,\n    baseBranch: row.baseBranch || \"main\",\n    // Only a code fix needs the repository.\n    repoMissing: !/^[\\w.-]+\\/[\\w.-]+$/.test(repo),\n  };\n",
+        "script": "\n  const lane = $vars.route.output.lane;\n  const column = lane === \"infra\" ? \"platformOwner\" : lane === \"creds\" ? \"credentialsOwner\" : \"codeReviewer\";\n  // Jev's pick counts only for a mapped application and from cfgAppPick up.\n  const answer = $vars.askText.output.answers.app;\n  const picked = $vars.askText.output.apps.find((x) => answer && x.key === answer.choice);\n  const appProbability = picked ? answer.probabilities[picked.key] : 0;\n  const app = picked && appProbability >= $vars.cfgAppPick ? picked.name : \"\";\n  const all = $vars.config.output.rows;\n  // An unsure fault often does not name its application. It can still go to a person when all\n  // applications of the process have the same code reviewer.\n  const oneReviewer = all.every((r     ) => r.codeReviewer === all[0].codeReviewer);\n  const rows = lane === \"unsure\" && app === \"\" && oneReviewer ? all.slice(0, 1) : all.filter((r     ) => r.appName === app);\n  const row      = rows.length === 1 ? rows[0] : {};\n  // A task for an address that is not one fails, and then reaches nobody. Such a cell goes to the contact.\n  const cell = row[column] || \"\";\n  const ownerEmail = /^[^\\s@,;]+@[^\\s@,;]+$/.test(cell) ? cell : \"\";\n  const repo = row.repo || \"\";\n  return {\n    app: app,\n    appProbability: appProbability,\n    ownerColumn: column,\n    ownerEmail: ownerEmail,\n    matches: rows.length,\n    ownerMissing: ownerEmail === \"\",\n    ownerInvalid: ownerEmail === \"\" ? cell : \"\",\n    repo: repo,\n    baseBranch: row.baseBranch || \"main\",\n    // Only a code fix needs the repository.\n    repoMissing: !/^[\\w.-]+\\/[\\w.-]+$/.test(repo),\n  };\n",
         "errorHandlingEnabled": true
       }
     },
@@ -3503,7 +3506,7 @@
         }
       },
       "inputs": {
-        "script": "\n  // Everything that needs a person comes here: one task, for the one who can act on it. Nothing\n  // ends in silence. The order matters: what happened last counts.\n  const f = $vars.check?.output?.fault || {};\n  const route = $vars.route?.output || { lane: \"\", evidence: {}, verdicts: {} };\n  const owner = $vars.findOwner?.output || {};\n  const result = { kind: $vars.waitForFix?.output?.kind, number: $vars.waitForFix?.output?.number, url: $vars.waitForFix?.output?.url || \"\" };\n  const evidence = route.evidence;\n  const contact = $vars.cfgContact;\n  const says = (e     ) => [e.status, e.message, e.detail]\n    .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n    .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  // Only an HTTP step keeps its error in output. A sub-flow's error is that of the step that failed in it.\n  const steps                  = [\n    [\"Looking up the job in Orchestrator\", $vars.check?.error],\n    [\"Reading the setup of the process from Data Fabric (FaultTriageConfig)\", $vars.config?.error],\n    [\"Comparing the fault with earlier faults and open tasks\", $vars.onIt?.error],\n    [\"Reading the robot log and asking Jev\", $vars.askText?.error],\n    [\"Asking Gemini about the screenshot\", $vars.askScreen?.error],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error],\n    [\"Finding the owner and the repository\", $vars.findOwner?.error],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error ? $vars.dispatch?.output : null],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitForFix?.error],\n    [\"Looking for an open task of this fault\", $vars.tracked?.error],\n    [\"Handling the pull request on GitHub\", $vars.reviewFix?.error],\n  ];\n  const broken = steps.find((x) => Boolean(x[1]));\n  // In the title, so that the same bug in another folder finds this task (script_sameTask).\n  const thread = \" #\" + result.number;\n\n  let ask = \"Decide what to do\";\n  let what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  let to = owner.ownerEmail || contact;\n  const link = result.url || $vars.dispatch?.output?.body?.html_url || \"\";\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1]) || \"no details\")\n      // Posting the notes or closing can fail after the decision. Then the pull request still looks open.\n      + ($vars.reviewFix?.error ? \"\\nIf its approval task is already completed with Reject, do not merge the pull request: read the notes in that task and close it on GitHub.\" : \"\");\n    to = contact;\n  } else if ($vars.reviewFix?.output?.result === \"not_merged\") {\n    ask = \"Not merged\" + thread;\n    what = \"You approved pull request #\" + result.number + \", but GitHub did not merge it: \" + (says($vars.reviewFix?.output?.answer || {}) || \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\" + thread;\n    what = \"The fix Action opened no pull request. Issue #\" + result.number + \" says why, and what it found.\"\n      + \"\\nClose the issue when you are done. While it is open, the Action may only add a comment there when the fault comes back.\";\n  } else if (result.kind === \"comment\") {\n    ask = \"Still open on GitHub\" + thread;\n    what = \"This fault is already open on GitHub as\" + thread + \", so the fix Action only added a comment there. There is no open task for\" + thread + \" from the last 3 days, so maybe nobody is working on it.\"\n      + \"\\nIf you still have an older task for\" + thread + \", use that one. If not, finish or close\" + thread + \" on GitHub. While it is open, the Action starts no new fix for this fault.\";\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.waitForFix?.output?.finished\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    const at = \"process \" + f.processName + \", application \" + owner.app;\n    what = (!owner.app\n      ? \"It is not clear which application of process \" + f.processName + \" failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription.\"\n      : owner.matches === 1\n        ? \"FaultTriageConfig has no \" + owner.ownerColumn + \" for \" + at + \".\"\n        : \"FaultTriageConfig has \" + owner.matches + \" rows for \" + at + \". It needs exactly one.\")\n      + \"\\nNobody else was told about this fault.\";\n    to = contact;\n  } else if (route.lane === \"code\") {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but FaultTriageConfig has \" + (owner.repo ? \"the repository \\\"\" + owner.repo + \"\\\"\" : \"no repository\") + \" for process \" + f.processName + \", application \" + owner.app + \". It must look like owner/name. No fix was started.\";\n    to = contact;\n  } else if (route.lane === \"infra\") {\n    ask = \"Restore the system\";\n    what = \"The target system or the network looks down. No fix was started.\";\n  } else if (route.lane === \"creds\") {\n    ask = \"Fix the sign-in\";\n    what = \"The robot's sign-in failed or its password has expired. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + ($vars.onIt?.output?.title || f.processName || \"unknown process\"),\n    what: what,\n    link: link,\n    process: f.place || f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: $vars.askText?.output?.logTail || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    screenshot: evidence.screenshot || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: route.lane,\n    verdicts: route.verdicts,\n    pullRequestUrl: result.kind === \"pr\" ? result.url : \"\",\n  };\n"
+        "script": "\n  // Everything that needs a person comes here: one task, for the one who can act on it. Nothing\n  // ends in silence. The order matters: what happened last counts.\n  const f = $vars.check?.output?.fault || {};\n  const route = $vars.route?.output || { lane: \"\", evidence: {}, verdicts: {} };\n  const owner = $vars.findOwner?.output || {};\n  const result = { kind: $vars.waitForFix?.output?.kind, number: $vars.waitForFix?.output?.number, url: $vars.waitForFix?.output?.url || \"\" };\n  const evidence = route.evidence;\n  const contact = $vars.cfgContact;\n  const says = (e     ) => [e.status, e.message, e.detail]\n    .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n    .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  // Only an HTTP step keeps its error in output. A sub-flow's error is that of the step that failed in it.\n  const steps                  = [\n    [\"Looking up the job in Orchestrator\", $vars.check?.error],\n    [\"Reading the setup of the process from Data Fabric (FaultTriageConfig)\", $vars.config?.error],\n    [\"Comparing the fault with earlier faults and open tasks\", $vars.onIt?.error],\n    [\"Reading the robot log and asking Jev\", $vars.askText?.error],\n    [\"Asking Gemini about the screenshot\", $vars.askScreen?.error],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error],\n    [\"Finding the owner and the repository\", $vars.findOwner?.error],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error ? $vars.dispatch?.output : null],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitForFix?.error],\n    [\"Looking for an open task of this fault\", $vars.tracked?.error],\n    [\"Handling the pull request on GitHub\", $vars.reviewFix?.error],\n  ];\n  const broken = steps.find((x) => Boolean(x[1]));\n  // In the title, so that the same bug in another folder finds this task (script_sameTask).\n  const thread = \" #\" + result.number;\n\n  let ask = \"Decide what to do\";\n  let what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  let to = owner.ownerEmail || contact;\n  const link = result.url || $vars.dispatch?.output?.body?.html_url || \"\";\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1]) || \"no details\")\n      // Posting the notes or closing can fail after the decision. Then the pull request still looks open.\n      + ($vars.reviewFix?.error ? \"\\nIf its approval task is already completed with Reject, do not merge the pull request: read the notes in that task and close it on GitHub.\" : \"\");\n    to = contact;\n  } else if ($vars.reviewFix?.output?.result === \"not_merged\") {\n    ask = \"Not merged\" + thread;\n    what = \"You approved pull request #\" + result.number + \", but GitHub did not merge it: \" + (says($vars.reviewFix?.output?.answer || {}) || \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\" + thread;\n    what = \"The fix Action opened no pull request. Issue #\" + result.number + \" says why, and what it found.\"\n      + \"\\nClose the issue when you are done. While it is open, the Action may only add a comment there when the fault comes back.\";\n  } else if (result.kind === \"comment\") {\n    ask = \"Still open on GitHub\" + thread;\n    what = \"This fault is already open on GitHub as\" + thread + \", so the fix Action only added a comment there. There is no open task for\" + thread + \" from the last 3 days, so maybe nobody is working on it.\"\n      + \"\\nIf you still have an older task for\" + thread + \", use that one. If not, finish or close\" + thread + \" on GitHub. While it is open, the Action starts no new fix for this fault.\";\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.waitForFix?.output?.finished\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    const at = \"process \" + f.processName + \", application \" + owner.app;\n    what = (!owner.app\n      ? \"It is not clear which application of process \" + f.processName + \" failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription.\"\n      : owner.matches === 1 && owner.ownerInvalid\n        ? \"In FaultTriageConfig, the \" + owner.ownerColumn + \" of \" + at + \" is \\\"\" + owner.ownerInvalid + \"\\\". It must be the e-mail address of one user.\"\n      : owner.matches === 1\n        ? \"FaultTriageConfig has no \" + owner.ownerColumn + \" for \" + at + \".\"\n        : \"FaultTriageConfig has \" + owner.matches + \" rows for \" + at + \". It needs exactly one.\")\n      + \"\\nNobody else was told about this fault.\";\n    to = contact;\n  } else if (route.lane === \"code\") {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but FaultTriageConfig has \" + (owner.repo ? \"the repository \\\"\" + owner.repo + \"\\\"\" : \"no repository\") + \" for process \" + f.processName + \", application \" + owner.app + \". It must look like owner/name. No fix was started.\";\n    to = contact;\n  } else if (route.lane === \"infra\") {\n    ask = \"Restore the system\";\n    what = \"The target system or the network looks down. No fix was started.\";\n  } else if (route.lane === \"creds\") {\n    ask = \"Fix the sign-in\";\n    what = \"The robot's sign-in failed or its password has expired. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + ($vars.onIt?.output?.title || f.processName || \"unknown process\"),\n    what: what,\n    link: link,\n    process: f.place || f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: $vars.askText?.output?.logTail || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    screenshot: evidence.screenshot || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: route.lane,\n    verdicts: route.verdicts,\n    pullRequestUrl: result.kind === \"pr\" ? result.url : \"\",\n  };\n"
       }
     },
     {
@@ -3683,6 +3686,566 @@
               "action": "Continue"
             }
           ]
+        },
+        "errorHandlingEnabled": true
+      },
+      "handleCustomization": {
+        "groups": [
+          {
+            "position": "right",
+            "visible": true,
+            "handles": [
+              {
+                "id": "outcome-done",
+                "type": "source",
+                "handleType": "output",
+                "label": "Done",
+                "showButton": true,
+                "constraints": {
+                  "forbiddenTargetCategories": [
+                    "trigger"
+                  ]
+                }
+              },
+              {
+                "id": "error",
+                "label": "Error",
+                "type": "source",
+                "handleType": "output",
+                "visible": "{inputs.errorHandlingEnabled}",
+                "constraints": {
+                  "maxConnections": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tellContact",
+      "type": "uipath.human-in-the-loop.quick-form",
+      "typeVersion": "1.9",
+      "ui": {
+        "position": {
+          "x": 4288,
+          "y": 464
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false,
+        "placeholder": false
+      },
+      "display": {
+        "label": "Give the task to the contact",
+        "icon": "users"
+      },
+      "model": {
+        "type": "bpmn:UserTask",
+        "serviceType": "Actions.HITL"
+      },
+      "outputs": {
+        "output": {
+          "type": "object",
+          "description": "Task result data",
+          "source": "=result",
+          "var": "output",
+          "properties": {
+            "personnote": {
+              "type": "string"
+            },
+            "Action": {
+              "type": "string",
+              "enum": [
+                "Done"
+              ],
+              "default": "Done"
+            }
+          }
+        },
+        "status": {
+          "type": "string",
+          "description": "Task completion status",
+          "source": "=result.Action",
+          "var": "status",
+          "enum": [
+            "Done"
+          ],
+          "default": "Done"
+        }
+      },
+      "inputs": {
+        "title": {
+          "type": "jsExpression",
+          "expression": "$vars.explain.output.title",
+          "fieldType": "string"
+        },
+        "priority": "Medium",
+        "recipient": {
+          "channels": [
+            "ActionCenter"
+          ],
+          "connections": {},
+          "assignee": {
+            "type": "user",
+            "value": "=js:$vars.cfgContact"
+          }
+        },
+        "schema": {
+          "schemaId": "a6252fe8-d546-5266-9f15-ababc9f0ff4a",
+          "fields": [
+            {
+              "id": "undelivered",
+              "label": "Why it came to you",
+              "type": "string",
+              "direction": "input",
+              "binding": "=js:\"This task could not be given to \" + $vars.explain.output.to + \": \" + (($vars.tellPerson?.error?.message) || \"no details\") + \"\\nPass it on, or correct the address in FaultTriageConfig.\"",
+              "controlType": "textarea"
+            },
+            {
+              "id": "what",
+              "label": "What happened",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.what",
+              "controlType": "textarea"
+            },
+            {
+              "id": "link",
+              "label": "Link",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.link"
+            },
+            {
+              "id": "process",
+              "label": "Process",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.process"
+            },
+            {
+              "id": "application",
+              "label": "Application",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.application"
+            },
+            {
+              "id": "jobkey",
+              "label": "Job key",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.jobKey"
+            },
+            {
+              "id": "error",
+              "label": "Error",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.jobError",
+              "controlType": "textarea"
+            },
+            {
+              "id": "logtail",
+              "label": "Log tail",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.logTail",
+              "controlType": "textarea"
+            },
+            {
+              "id": "jev",
+              "label": "Jev's answers",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.jev",
+              "controlType": "textarea"
+            },
+            {
+              "id": "screen",
+              "label": "Gemini's screen answer",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.screen",
+              "controlType": "textarea"
+            },
+            {
+              "id": "screenshot",
+              "label": "Screenshot link",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.screenshot",
+              "controlType": "textarea"
+            },
+            {
+              "id": "reasons",
+              "label": "Why this lane",
+              "type": "string",
+              "direction": "input",
+              "binding": "vars.explain.output.reasons",
+              "controlType": "textarea"
+            },
+            {
+              "id": "personnote",
+              "label": "Note",
+              "type": "string",
+              "direction": "output",
+              "variable": "vars.personnote",
+              "controlType": "textarea",
+              "description": "What you did outside the flow."
+            }
+          ],
+          "outcomes": [
+            {
+              "id": "done",
+              "name": "Done",
+              "type": "string",
+              "isPrimary": true,
+              "action": "Continue"
+            }
+          ]
+        }
+      },
+      "handleCustomization": {
+        "groups": [
+          {
+            "position": "right",
+            "visible": true,
+            "handles": [
+              {
+                "id": "outcome-done",
+                "type": "source",
+                "handleType": "output",
+                "label": "Done",
+                "showButton": true,
+                "constraints": {
+                  "forbiddenTargetCategories": [
+                    "trigger"
+                  ]
+                }
+              },
+              {
+                "id": "error",
+                "label": "Error",
+                "type": "source",
+                "handleType": "output",
+                "visible": "{inputs.errorHandlingEnabled}",
+                "constraints": {
+                  "maxConnections": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "endToldContact",
+      "type": "core.control.end",
+      "typeVersion": "1.0",
+      "ui": {
+        "position": {
+          "x": 4480,
+          "y": 464
+        },
+        "size": {
+          "width": 96,
+          "height": 96
+        },
+        "collapsed": false,
+        "placeholder": false
+      },
+      "display": {
+        "label": "End: handed to the contact",
+        "icon": "circle-check"
+      },
+      "model": {
+        "type": "bpmn:EndEvent"
+      },
+      "inputs": {},
+      "outputs": {
+        "outcome": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "\"handed_to_contact\"",
+            "fieldType": "string"
+          },
+          "var": "outcome"
+        },
+        "lane": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.explain.output.lane",
+            "fieldType": "string"
+          },
+          "var": "lane"
+        },
+        "verdicts": {
+          "type": "object",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.explain.output.verdicts",
+            "fieldType": "object"
+          },
+          "var": "verdicts"
+        },
+        "model": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "\"\"",
+            "fieldType": "string"
+          },
+          "var": "model"
+        },
+        "modelReason": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "\"\"",
+            "fieldType": "string"
+          },
+          "var": "modelReason"
+        },
+        "pullRequestUrl": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.explain.output.pullRequestUrl",
+            "fieldType": "string"
+          },
+          "var": "pullRequestUrl"
+        },
+        "cfgJevModel": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgJevModel",
+            "fieldType": "string"
+          },
+          "var": "cfgJevModel"
+        },
+        "cfgGeminiModel": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgGeminiModel",
+            "fieldType": "string"
+          },
+          "var": "cfgGeminiModel"
+        },
+        "cfgSimpleModel": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgSimpleModel",
+            "fieldType": "string"
+          },
+          "var": "cfgSimpleModel"
+        },
+        "cfgComplexModel": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgComplexModel",
+            "fieldType": "string"
+          },
+          "var": "cfgComplexModel"
+        },
+        "cfgCloseBelow": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgCloseBelow",
+            "fieldType": "number"
+          },
+          "var": "cfgCloseBelow"
+        },
+        "cfgAppPick": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgAppPick",
+            "fieldType": "number"
+          },
+          "var": "cfgAppPick"
+        },
+        "cfgUiStep": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgUiStep",
+            "fieldType": "number"
+          },
+          "var": "cfgUiStep"
+        },
+        "cfgTextEnough": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgTextEnough",
+            "fieldType": "number"
+          },
+          "var": "cfgTextEnough"
+        },
+        "cfgCredScreen": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgCredScreen",
+            "fieldType": "number"
+          },
+          "var": "cfgCredScreen"
+        },
+        "cfgCredCause": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgCredCause",
+            "fieldType": "number"
+          },
+          "var": "cfgCredCause"
+        },
+        "cfgInfraScreen": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgInfraScreen",
+            "fieldType": "number"
+          },
+          "var": "cfgInfraScreen"
+        },
+        "cfgInfraCause": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgInfraCause",
+            "fieldType": "number"
+          },
+          "var": "cfgInfraCause"
+        },
+        "cfgCodeCause": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgCodeCause",
+            "fieldType": "number"
+          },
+          "var": "cfgCodeCause"
+        },
+        "cfgCodeFix": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgCodeFix",
+            "fieldType": "number"
+          },
+          "var": "cfgCodeFix"
+        },
+        "cfgCodeScreen": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgCodeScreen",
+            "fieldType": "number"
+          },
+          "var": "cfgCodeScreen"
+        },
+        "cfgSimpleMaxBig": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgSimpleMaxBig",
+            "fieldType": "number"
+          },
+          "var": "cfgSimpleMaxBig"
+        },
+        "cfgSimpleMaxInvestigate": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgSimpleMaxInvestigate",
+            "fieldType": "number"
+          },
+          "var": "cfgSimpleMaxInvestigate"
+        },
+        "cfgContact": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgContact",
+            "fieldType": "string"
+          },
+          "var": "cfgContact"
+        },
+        "cfgWorkflowFile": {
+          "type": "string",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgWorkflowFile",
+            "fieldType": "string"
+          },
+          "var": "cfgWorkflowFile"
+        },
+        "cfgSameFault": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgSameFault",
+            "fieldType": "number"
+          },
+          "var": "cfgSameFault"
+        },
+        "cfgMaybeSame": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgMaybeSame",
+            "fieldType": "number"
+          },
+          "var": "cfgMaybeSame"
+        },
+        "cfgCloseCause": {
+          "type": "number",
+          "description": "",
+          "source": {
+            "type": "jsExpression",
+            "expression": "$vars.cfgCloseCause",
+            "fieldType": "number"
+          },
+          "var": "cfgCloseCause"
         }
       }
     },
@@ -4100,7 +4663,7 @@
       "ui": {
         "position": {
           "x": 4096,
-          "y": 480
+          "y": 640
         },
         "size": {
           "width": 480,
@@ -4110,7 +4673,7 @@
       "display": {},
       "inputs": {
         "color": "pink",
-        "content": "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, a fault that is open on GitHub without a task, or a step that broke."
+        "content": "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, a fault that is open on GitHub without a task, or a step that broke.\n\nA task that cannot be given to its person goes to the contact."
       }
     }
   ],
@@ -4314,96 +4877,110 @@
     {
       "id": "edge_77",
       "sourceNodeId": "tellPerson",
+      "sourcePort": "error",
+      "targetNodeId": "tellContact",
+      "targetPort": "input"
+    },
+    {
+      "id": "edge_78",
+      "sourceNodeId": "tellContact",
+      "sourcePort": "outcome-done",
+      "targetNodeId": "endToldContact",
+      "targetPort": "input"
+    },
+    {
+      "id": "edge_79",
+      "sourceNodeId": "tellPerson",
       "sourcePort": "outcome-done",
       "targetNodeId": "endTold",
       "targetPort": "input"
     },
     {
-      "id": "edge_78",
+      "id": "edge_80",
       "sourceNodeId": "check",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_79",
+      "id": "edge_81",
       "sourceNodeId": "config",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_80",
+      "id": "edge_82",
       "sourceNodeId": "onIt",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_81",
+      "id": "edge_83",
       "sourceNodeId": "askText",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_82",
+      "id": "edge_84",
       "sourceNodeId": "askScreen",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_83",
+      "id": "edge_85",
       "sourceNodeId": "route",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_84",
+      "id": "edge_86",
       "sourceNodeId": "findOwner",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_85",
+      "id": "edge_87",
       "sourceNodeId": "dispatch",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_86",
+      "id": "edge_88",
       "sourceNodeId": "waitForFix",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_87",
+      "id": "edge_89",
       "sourceNodeId": "tracked",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_88",
+      "id": "edge_90",
       "sourceNodeId": "onGitHub",
       "sourcePort": "false",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_89",
+      "id": "edge_91",
       "sourceNodeId": "reviewFix",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_90",
+      "id": "edge_92",
       "sourceNodeId": "reviewed",
       "sourcePort": "false",
       "targetNodeId": "explain",
@@ -4414,18 +4991,19 @@
     {
       "nodeType": "uipath.connector.trigger.uipath-http-webhook.http-webhook",
       "version": "1.0.0",
-      "category": "trigger.211594",
+      "category": "trigger.130124",
       "tags": [
         "connector",
         "trigger",
         "Trigger.Integrated"
       ],
-      "sortOrder": 540,
-      "description": "(HTTP Webhook) Triggers instantly when an event has occured",
+      "sortOrder": 520,
+      "description": "Triggers instantly when an event has occured",
       "display": {
         "label": "HTTP Webhook",
-        "description": "(HTTP Webhook) Triggers instantly when an event has occured",
-        "icon": "https://alpha.uipath.com/311c6049-4966-4ef2-a6f3-8ceccaf38d54/studio_/typecache/icons/1177fb24ca64146fbb9be417dffa2b01231e5947ab25a506cee199f7ca84dd97.svg",
+        "description": "Triggers instantly when an event has occured",
+        "icon": "https://staging.uipath.com/20ea6786-a090-4701-b387-8586358a2e7e/studio_/typecache/icons/afa017b350ae71500cb30aeccc90a0c437be76420db995da4caad5ff06ab8d19.svg",
+        "sourceDisplayName": "HTTP Webhook",
         "shape": "circle"
       },
       "handleConfiguration": [
@@ -4535,10 +5113,10 @@
                 "componentProps": {
                   "connectorDetail": {
                     "type": "Integrated",
-                    "packageId": "211594",
-                    "svgIconUrl": "icons/1177fb24ca64146fbb9be417dffa2b01231e5947ab25a506cee199f7ca84dd97.svg",
+                    "packageId": "130124",
+                    "svgIconUrl": "icons/afa017b350ae71500cb30aeccc90a0c437be76420db995da4caad5ff06ab8d19.svg",
                     "displayName": "HTTP Webhook",
-                    "assemblyQualifiedName": "UiPath.IntegrationService.Activities.Runtime.Activities.ConnectorTriggerActivity, UiPath.IntegrationService.Activities.Runtime, Version=1.30.0.0, Culture=neutral, PublicKeyToken=null",
+                    "assemblyQualifiedName": "UiPath.IntegrationService.Activities.Runtime.Activities.ConnectorTriggerActivity, UiPath.IntegrationService.Activities.Runtime, Version=1.37.0.0, Culture=neutral, PublicKeyToken=null",
                     "description": "Triggers instantly when an event has occured",
                     "category": "HTTP Webhook.Triggers",
                     "activityColor": "#000000",
@@ -4554,7 +5132,8 @@
                     "tags": [
                       "Trigger.Integrated"
                     ]
-                  }
+                  },
+                  "isWaitForTrigger": true
                 }
               }
             ]
@@ -4570,59 +5149,43 @@
           "var": "output"
         }
       },
-      "toolbarExtensions": {
-        "design": {
-          "actions": [
-            {
-              "id": "change-trigger-type",
-              "icon": "square-mouse-pointer",
-              "label": "Change trigger type"
-            }
-          ]
-        }
+      "runtimeConstraints": {
+        "include": [
+          "maestro",
+          "api-function"
+        ]
       },
-      "eventMode": "webhooks",
       "eventParameters": {
-        "fields": [],
-        "note": "EMPTY, and that is a declaration rather than a gap: this operation takes no event parameters. `uip is triggers describe uipath-http-webhook GENERIC HTTP_WEBHOOK --connection-id <id>` reports `EventParameters: []` and `registry get uipath.connector.trigger.uipath-http-webhook.http-webhook --connection-id <id>` reports `eventParameters: {\"fields\": []}` (both 2026-07-30). The subscription is scoped by the CONNECTION — each HTTP Webhook connection owns one webhook URL and every request to it is an event for that connection — so an empty `detail.eventParameters` is CORRECT here, as 20 of 20 deployed `WebhookSelfTest` artifacts have it. Copied onto the `.event.` form from the `.trigger.` form because IS enriches per node type while the fact is per OPERATION."
+        "fields": []
       },
       "filterFields": {
         "fields": [
           {
             "name": "request_body",
             "displayName": "Body",
+            "description": "Request body of the event sent to webhook endpoint",
             "type": "string",
-            "dataType": "string",
-            "required": false,
-            "description": "Request body of the event sent to webhook endpoint"
+            "dataType": "string"
           },
           {
             "name": "request_headers",
             "displayName": "Headers",
+            "description": "Request headers of the event sent to webhook endpoint",
             "type": "string",
-            "dataType": "string",
-            "required": false,
-            "description": "Request headers of the event sent to webhook endpoint"
+            "dataType": "string"
+          },
+          {
+            "name": "request_query_parameters",
+            "displayName": "Query parameter",
+            "description": "Request query parameters of the event sent to webhook endpoint",
+            "type": "string",
+            "dataType": "string"
           }
         ]
       },
-      "outputResponseDefinition": {
-        "fields": [
-          {
-            "name": "request_body",
-            "type": "string",
-            "displayName": "Body",
-            "description": "Request body of the event sent to webhook endpoint"
-          },
-          {
-            "name": "request_headers",
-            "type": "string",
-            "displayName": "Headers",
-            "description": "Request headers of the event sent to webhook endpoint"
-          }
-        ],
-        "note": "The COMPLETE payload, not a subset — and that is the difference from the Outlook pair. `uip is triggers describe uipath-http-webhook GENERIC HTTP_WEBHOOK --connection-id <id>` (run 2026-07-30) reports exactly TWO output fields and the same two as filter fields; there is no longer list to resolve at author time. Evidenced twice, because the registry enriches this operation's two node types differently: `registry get uipath.connector.trigger.uipath-http-webhook.http-webhook --connection-id <id>` returns these two fields, while the same call for the `.event.` sibling returns `outputResponseDefinition: {\"fields\": []}` even WITH the connection — IS enrichment is per-node-type, so the wait form is the unenriched one and its schema is copied from the trigger form's. Both fields are strings: `request_body` and `request_headers` arrive as the raw request text, so parse them (`JSON.parse`) rather than reading sub-fields off them."
-      }
+      "eventMode": "webhooks",
+      "byoaConnection": false,
+      "isWebhookUrlVisible": true
     },
     {
       "nodeType": "core.subflow",
@@ -6818,24 +7381,6 @@
             }
           ],
           "visible": true
-        },
-        {
-          "position": "top",
-          "customPositionAndOffsets": {
-            "right": 36,
-            "width": 22
-          },
-          "handles": [
-            {
-              "id": "timeout",
-              "label": "Timeout",
-              "type": "source",
-              "handleType": "output",
-              "visible": "{inputs.timeLimitEnabled}",
-              "labelVisibility": "hover"
-            }
-          ],
-          "visible": true
         }
       ],
       "model": {
@@ -6919,6 +7464,20 @@
                 "component": "hitl-schema-editor",
                 "label": "Task Schema",
                 "description": "Define the input and output parameters for this task"
+              }
+            ]
+          },
+          {
+            "id": "decision-schema",
+            "title": "Decision schema",
+            "collapsible": true,
+            "defaultExpanded": true,
+            "fields": [
+              {
+                "name": "inputs.enableDecisionSchema",
+                "type": "switch",
+                "label": "Enable decision schema",
+                "description": "Adds resolution, reason, and rationale fields to the task schema, following the Decision Object Model."
               }
             ]
           },
@@ -9110,6 +9669,276 @@
         "binding": {
           "nodeId": "tellPerson",
           "outputId": "status"
+        }
+      },
+      {
+        "id": "tellContact.output",
+        "type": "object",
+        "description": "Task result data",
+        "binding": {
+          "nodeId": "tellContact",
+          "outputId": "output"
+        }
+      },
+      {
+        "id": "tellContact.status",
+        "type": "string",
+        "description": "Task completion status",
+        "binding": {
+          "nodeId": "tellContact",
+          "outputId": "status"
+        }
+      },
+      {
+        "id": "endToldContact.outcome",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "outcome"
+        }
+      },
+      {
+        "id": "endToldContact.lane",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "lane"
+        }
+      },
+      {
+        "id": "endToldContact.verdicts",
+        "type": "object",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "verdicts"
+        }
+      },
+      {
+        "id": "endToldContact.model",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "model"
+        }
+      },
+      {
+        "id": "endToldContact.modelReason",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "modelReason"
+        }
+      },
+      {
+        "id": "endToldContact.pullRequestUrl",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "pullRequestUrl"
+        }
+      },
+      {
+        "id": "endToldContact.cfgJevModel",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgJevModel"
+        }
+      },
+      {
+        "id": "endToldContact.cfgGeminiModel",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgGeminiModel"
+        }
+      },
+      {
+        "id": "endToldContact.cfgSimpleModel",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgSimpleModel"
+        }
+      },
+      {
+        "id": "endToldContact.cfgComplexModel",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgComplexModel"
+        }
+      },
+      {
+        "id": "endToldContact.cfgCloseBelow",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgCloseBelow"
+        }
+      },
+      {
+        "id": "endToldContact.cfgAppPick",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgAppPick"
+        }
+      },
+      {
+        "id": "endToldContact.cfgUiStep",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgUiStep"
+        }
+      },
+      {
+        "id": "endToldContact.cfgTextEnough",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgTextEnough"
+        }
+      },
+      {
+        "id": "endToldContact.cfgCredScreen",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgCredScreen"
+        }
+      },
+      {
+        "id": "endToldContact.cfgCredCause",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgCredCause"
+        }
+      },
+      {
+        "id": "endToldContact.cfgInfraScreen",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgInfraScreen"
+        }
+      },
+      {
+        "id": "endToldContact.cfgInfraCause",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgInfraCause"
+        }
+      },
+      {
+        "id": "endToldContact.cfgCodeCause",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgCodeCause"
+        }
+      },
+      {
+        "id": "endToldContact.cfgCodeFix",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgCodeFix"
+        }
+      },
+      {
+        "id": "endToldContact.cfgCodeScreen",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgCodeScreen"
+        }
+      },
+      {
+        "id": "endToldContact.cfgSimpleMaxBig",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgSimpleMaxBig"
+        }
+      },
+      {
+        "id": "endToldContact.cfgSimpleMaxInvestigate",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgSimpleMaxInvestigate"
+        }
+      },
+      {
+        "id": "endToldContact.cfgContact",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgContact"
+        }
+      },
+      {
+        "id": "endToldContact.cfgWorkflowFile",
+        "type": "string",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgWorkflowFile"
+        }
+      },
+      {
+        "id": "endToldContact.cfgSameFault",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgSameFault"
+        }
+      },
+      {
+        "id": "endToldContact.cfgMaybeSame",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgMaybeSame"
+        }
+      },
+      {
+        "id": "endToldContact.cfgCloseCause",
+        "type": "number",
+        "description": "",
+        "binding": {
+          "nodeId": "endToldContact",
+          "outputId": "cfgCloseCause"
         }
       },
       {
@@ -16074,7 +16903,11 @@
                 "objectDisplayName": "HTTP Request",
                 "primaryKeyName": ""
               }
-            }
+            },
+            "retryEnabled": true,
+            "retryMaxCount": 2,
+            "retryInitialDelay": "PT1M",
+            "retryBackoffType": "Static"
           }
         },
         {
@@ -17912,7 +18745,7 @@
             }
           },
           "inputs": {
-            "script": "\n  // The fix Action names an artifact after its result: result-pr-25, result-issue-18,\n  // result-comment-7 or result-merged-12. None means that it failed, was stopped or was skipped.\n  const repo = \"https://github.com/\" + $vars.waitForFixStart.output.repo;\n  const hits = $vars.readArtifacts.output.body.artifacts\n    .map((a     ) => ({ at: Date.parse(a.created_at) || 0, m: /^result-(pr|issue|comment|merged)-(\\d+)$/.exec(String(a.name)) }))\n    .filter((a     ) => a.m !== null)\n    .sort((a     , b     ) => b.at - a.at);\n  const kind = hits.length > 0 ? hits[0].m[1] : \"none\";\n  const number = hits.length > 0 ? Number(hits[0].m[2]) : 0;\n  return {\n    kind: kind,\n    number: number,\n    url: kind === \"none\" ? \"\" : repo + (kind === \"issue\" ? \"/issues/\" : \"/pull/\") + number,\n  };\n"
+            "script": "\n  // The fix Action names an artifact after its result: result-pr-25, result-issue-18,\n  // result-comment-7 or result-merged-12. None means that it failed, was stopped or was skipped.\n  const repo = \"https://github.com/\" + $vars.waitForFixStart.output.repo;\n  const hits = $vars.readArtifacts.output.body.artifacts\n    .map((a     ) => ({ at: Date.parse(a.created_at) || 0, m: /^result-(pr|issue|comment|merged)-(\\d+)$/.exec(String(a.name)) }))\n    .filter((a     ) => a.m !== null)\n    .sort((a     , b     ) => b.at - a.at);\n  const kind = hits.length > 0 ? hits[0].m[1] : \"none\";\n  const number = hits.length > 0 ? Number(hits[0].m[2]) : 0;\n  return {\n    kind: kind,\n    number: number,\n    // A comment can be on an issue or a pull request. GitHub sends /issues/ on to the pull request, not back.\n    url: kind === \"none\" ? \"\" : repo + (kind === \"pr\" || kind === \"merged\" ? \"/pull/\" : \"/issues/\") + number,\n  };\n"
           }
         },
         {
@@ -20156,6 +20989,50 @@
                 }
               ]
             }
+          },
+          "handleCustomization": {
+            "groups": [
+              {
+                "position": "right",
+                "visible": true,
+                "handles": [
+                  {
+                    "id": "outcome-approve-merge",
+                    "type": "source",
+                    "handleType": "output",
+                    "label": "Approve merge",
+                    "showButton": true,
+                    "constraints": {
+                      "forbiddenTargetCategories": [
+                        "trigger"
+                      ]
+                    }
+                  },
+                  {
+                    "id": "outcome-reject",
+                    "type": "source",
+                    "handleType": "output",
+                    "label": "Reject",
+                    "showButton": true,
+                    "constraints": {
+                      "forbiddenTargetCategories": [
+                        "trigger"
+                      ]
+                    }
+                  },
+                  {
+                    "id": "error",
+                    "label": "Error",
+                    "type": "source",
+                    "handleType": "output",
+                    "visible": "{inputs.errorHandlingEnabled}",
+                    "constraints": {
+                      "maxConnections": 1
+                    }
+                  }
+                ]
+              }
+            ]
           }
         },
         {
@@ -22437,7 +23314,7 @@
   "layout": {
     "nodes": {},
     "edges": {
-      "edge_78": {
+      "edge_80": {
         "routedWaypoints": [
           {
             "id": "wp_1",
@@ -22451,7 +23328,7 @@
           }
         ]
       },
-      "edge_79": {
+      "edge_81": {
         "routedWaypoints": [
           {
             "id": "wp_3",
@@ -22465,7 +23342,7 @@
           }
         ]
       },
-      "edge_80": {
+      "edge_82": {
         "routedWaypoints": [
           {
             "id": "wp_5",
@@ -22479,7 +23356,7 @@
           }
         ]
       },
-      "edge_81": {
+      "edge_83": {
         "routedWaypoints": [
           {
             "id": "wp_7",
@@ -22493,7 +23370,7 @@
           }
         ]
       },
-      "edge_82": {
+      "edge_84": {
         "routedWaypoints": [
           {
             "id": "wp_9",
@@ -22507,7 +23384,7 @@
           }
         ]
       },
-      "edge_83": {
+      "edge_85": {
         "routedWaypoints": [
           {
             "id": "wp_11",
@@ -22521,7 +23398,7 @@
           }
         ]
       },
-      "edge_84": {
+      "edge_86": {
         "routedWaypoints": [
           {
             "id": "wp_13",
@@ -22549,7 +23426,7 @@
           }
         ]
       },
-      "edge_85": {
+      "edge_87": {
         "routedWaypoints": [
           {
             "id": "wp_17",
@@ -22563,7 +23440,7 @@
           }
         ]
       },
-      "edge_86": {
+      "edge_88": {
         "routedWaypoints": [
           {
             "id": "wp_19",
@@ -22591,7 +23468,7 @@
           }
         ]
       },
-      "edge_89": {
+      "edge_91": {
         "routedWaypoints": [
           {
             "id": "wp_23",
@@ -22605,7 +23482,7 @@
           }
         ]
       },
-      "edge_90": {
+      "edge_92": {
         "routedWaypoints": [
           {
             "id": "wp_25",
@@ -22619,7 +23496,7 @@
           }
         ]
       },
-      "edge_87": {
+      "edge_89": {
         "routedWaypoints": [
           {
             "id": "wp_27",
@@ -22633,7 +23510,7 @@
           }
         ]
       },
-      "edge_88": {
+      "edge_90": {
         "routedWaypoints": [
           {
             "id": "wp_29",
@@ -22644,6 +23521,20 @@
             "id": "wp_30",
             "x": 4032,
             "y": 352
+          }
+        ]
+      },
+      "edge_77": {
+        "routedWaypoints": [
+          {
+            "id": "wp_31",
+            "x": 4432,
+            "y": 368
+          },
+          {
+            "id": "wp_32",
+            "x": 4432,
+            "y": 512
           }
         ]
       }
