@@ -11,7 +11,7 @@ const ORCHESTRATOR = { managed: true, connection: "492aeb15-59a0-4e5c-bc65-e5dd2
 const GITHUB = { managed: true, connection: "6a0f3ba7-b68f-4de6-8885-e81fb3b53ee6", folder: FOLDER, targetConnector: "uipath-microsoft-github" } as const;
 const GEMINI = { managed: true, connection: "19aa98b4-01ea-41c3-bbe0-c2ccec27a0f8", folder: FOLDER } as const;
 const JSON_BODY = { "Content-Type": "application/json" };
-const JEV = { connection: "1b00a5d4-57c9-4791-b828-f84e61fd369f", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70", carried: { method: "POST", endpoint: "/systemone", operation: "create", fields: [{ name: "state", location: "body" }, { name: "questions", location: "body" }, { name: "model", location: "body" }] } } as const;
+const JEV = { connection: "1b00a5d4-57c9-4791-b828-f84e61fd369f", folder: FOLDER, carried: { method: "POST", endpoint: "/systemone", operation: "create", fields: [{ name: "state", location: "body" }, { name: "questions", location: "body" }, { name: "model", location: "body" }] } } as const;
 
 // The canvas is a grid: columns of 192, rows of 160, the main line on row 0. A new step needs a place in
 // the layout of its flow. Notes end 64 above the highest step and do not run. The button in Studio Web
@@ -122,7 +122,8 @@ const trackedFlow = flow("tracked").name("Is someone on it already?")
   .stickyNotes(rule("ruleTracked", "**Open on GitHub does not mean that someone works on it.**\n\nOnly an open task for this fault, or for the same pull request or issue, lets the flow end quietly. It may not be older than 3 days. Otherwise a person gets a task."));
 
 // 5. Only the commit that was approved gets merged. When GitHub refuses, its answer goes into the task.
-// A pull request that somebody already merged by hand is no refusal: GitHub answers that it is merged.
+// A pull request that somebody already merged by hand is no refusal: GitHub answers that it is merged
+// (200 with merged: true, seen on 2026-12-20).
 const reviewFlow = flow("reviewFix").name("Review the pull request")
   .input({ repo: types.string, number: types.number, title: types.string, owner: types.string, app: types.string, modelReason: types.string, evidence: types.object }).output({ result: types.string, answer: types.object })
   .step("readPr", http({ ...GITHUB, url: js`\`/repos/\${$vars.start.output.repo}/pulls/\${$vars.start.output.number}\``, retryCount: 3, returns: { number: "number", html_url: "string", title: "string", body: "string", head: "object" } }), { version: "2.7", label: "Read the pull request" })
@@ -159,7 +160,7 @@ const TOLD = [
 
 export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .schemaVersion("1.9").name("FaultTriage").definitions(DEFS).openTails()
-  .trigger(onEvent({ connector: "uipath-http-webhook", event: "http-webhook", filters: [{ field: "request_body", contains: "job.faulted" }], connection: "6cac6605-f52b-4b8e-bc61-3d06bc4972c9", folder: "fa6e8c3a-a09b-423b-8d6d-40335ce26e70" }), { version: "1.0.0", label: "Receive the fault webhook" })
+  .trigger(onEvent({ connector: "uipath-http-webhook", event: "http-webhook", filters: [{ field: "request_body", contains: "job.faulted" }], connection: "6cac6605-f52b-4b8e-bc61-3d06bc4972c9", folder: FOLDER }), { version: "1.0.0", label: "Receive the fault webhook" })
   .output({ outcome: types.string, lane: types.string, verdicts: types.object, model: types.string, modelReason: types.string, pullRequestUrl: types.string })
   .var("cfgJevModel", types.string, "jev-1.14.0")
   .var("cfgGeminiModel", types.string, "gemini-decision-1")
@@ -578,8 +579,8 @@ function script_buildJev($vars: FlowVars) {
   const ev = $vars.start.output.fault;
   // The newest 20 lines; Jev and the people read them oldest to newest. Jev refuses a text that is too
   // long, so it gets the start of a huge error and of a huge line.
-  const rows        = $vars.getLogs.output.body.value.slice(0, 20).reverse();
-  const tail = (max: number) => rows.map((r     ) => "[" + r.Level + "] " + String(r.Message).slice(0, max)).join("\n");
+  const rows: any[] = $vars.getLogs.output.body.value.slice(0, 20).reverse();
+  const tail = (max: number) => rows.map((r: any) => "[" + r.Level + "] " + String(r.Message).slice(0, max)).join("\n");
   const logTail = tail(1e6);
   const state = "Process: " + ev.processName + "\n"
     + "Error: " + ev.error.slice(0, 20000) + "\n"
@@ -676,14 +677,14 @@ function script_buildGemini($vars: FlowVars) {
 
 function script_route($vars: FlowVars) {
   const ev = $vars.check.output.fault;
-  const a      = $vars.askText.output.answers;
+  const a: any = $vars.askText.output.answers;
   // Asked when the screen gate (needScreen) let Gemini run and the screenshot could be opened. A
   // missing screenshot is not an error: the lane then follows from the text alone.
   const shot = $vars.askText.output.shot;
   const onScreen = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;
   const asked = $vars.askScreen?.output?.asked === true;
   const gem = $vars.askScreen?.output?.answers || {};
-  const r2 = (x        ) => Math.round(x * 100) / 100;
+  const r2 = (x: number) => Math.round(x * 100) / 100;
   const file = shot.found ? shot.path + " in bucket " + shot.bucket : "";
 
   const j = {
@@ -699,7 +700,7 @@ function script_route($vars: FlowVars) {
     bigChange: a.fix_complexity.probabilities["2"] + a.fix_complexity.probabilities["3"],
     investigate: a.needs_investigation.noul,
   };
-  const g      = asked ? gem.screen_state.probabilities : {};
+  const g: any = asked ? gem.screen_state.probabilities : {};
 
   // Lane: first match wins, screen evidence first. Gemini not asked is by design, not a failure.
   let lane = "unsure";
@@ -734,7 +735,7 @@ function script_route($vars: FlowVars) {
     ? "login_or_password_expired " + r2(g.login_or_password_expired) + ", error_page " + r2(g.error_page) + ", app_normal " + r2(g.app_normal)
     : (!onScreen ? "not asked: ui_step " : shot.found ? "screenshot could not be opened: ui_step " : "no screenshot of this job in the robot log: ui_step ") + r2(j.uiStep) + ", text_enough " + r2(j.textEnough);
 
-  const logTail         = $vars.askText.output.logTail;
+  const logTail: string = $vars.askText.output.logTail;
   return {
     lane: lane,
     model: model,
