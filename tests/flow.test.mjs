@@ -122,13 +122,17 @@ test('no owner: application not recognised, empty cell, or the same application 
   for(const o of [own('code','none_of_these',two),own('code','app_1',two,0.59)]){assert.equal(o.ownerMissing,true); assert.equal(o.matches,0); assert.equal(o.repoMissing,true);}
   let o=own('creds','app_1',[row('Portal',{credentialsOwner:''})]); assert.equal(o.ownerMissing,true); assert.equal(o.matches,1); assert.equal(o.ownerColumn,'credentialsOwner');
   o=own('code','app_1',[row('Portal'),row('Portal')]); assert.equal(o.ownerMissing,true); assert.equal(o.matches,2);});
+test('a cell that is not one e-mail address counts as no owner, and says what it holds',()=>{
+  for(const c of ['Jane Doe','a@x; b@y','a@x,b@y','@x','a@']){const o=own('code','app_1',[row('Portal',{codeReviewer:c})]); assert.equal(o.ownerMissing,true,c); assert.equal(o.ownerInvalid,c); assert.equal(o.matches,1);}
+  assert.equal(own('code','app_1',two).ownerInvalid,''); assert.equal(own('creds','app_1',[row('Portal',{credentialsOwner:''})]).ownerInvalid,'');});
 test('an unsure fault without an application goes to the reviewer only when all rows name the same one',()=>{
   assert.equal(own('unsure','none_of_these',two).ownerEmail,'rev@x'); assert.equal(own('unsure','none_of_these',[row('Portal'),row('Robot',{codeReviewer:'other@x'})]).ownerMissing,true);
   assert.equal(own('unsure','none_of_these',[row('Portal',{codeReviewer:''}),row('Robot',{codeReviewer:''})]).ownerMissing,true);});
 test('rows of the table: missing and blank cells are empty, a broken answer is an error',()=>{const l=(results)=>F.script_configList({configRows:{output:{results}}});
   assert.deepEqual(l([{appName:' Portal ',appDescription:'d',codeReviewer:'  ',repo:null}]).results,[{appName:'Portal',appDescription:'d',platformOwner:'',credentialsOwner:'',codeReviewer:'',repo:'',baseBranch:''}]); assert.throws(()=>l(undefined),/FaultTriageConfig returned no list/);});
 test('result of the Action: newest name wins, anything else is none',()=>{const r=(...n)=>F.script_runResult({start:{output:{repo:'a/b'}},readArtifacts:{output:{body:{artifacts:n.map((name,i)=>({name,created_at:`2026-12-13T10:0${i}:00Z`}))}}}});
-  assert.deepEqual(r('triage','result-issue-18'),{kind:'issue',number:18,url:'https://github.com/a/b/issues/18'}); assert.equal(r('result-comment-7','result-pr-25').kind,'pr'); assert.equal(r('triage','result-pr-x').kind,'none'); assert.equal(r().kind,'none');});
+  assert.deepEqual(r('triage','result-issue-18'),{kind:'issue',number:18,url:'https://github.com/a/b/issues/18'}); assert.equal(r('result-comment-7','result-pr-25').kind,'pr'); assert.equal(r('triage','result-pr-x').kind,'none'); assert.equal(r().kind,'none');
+  assert.equal(r('result-pr-25').url,'https://github.com/a/b/pull/25'); assert.equal(r('result-merged-12').url,'https://github.com/a/b/pull/12'); assert.equal(r('result-comment-7').url,'https://github.com/a/b/issues/7'); assert.equal(r().url,'');});
 test('only an open task for this fault, or for the same thread on GitHub, means that someone is on it',()=>{const s=(...titles)=>F.script_sameTask({start:{output:{title:'P, E (#abc123)',process:'P',thread:7}},readTasksAgain:{output:{body:{value:titles.map(Title=>({Title}))}}}}).found;
   assert.equal(s('Read the diagnosis: P, E (#zzzzzz)','Approve the fix: P, E (#abc123) '),true); assert.equal(s('Approve the fix: P, E (#abc124)','About (#abc123) and more',null),false); assert.equal(s(),false);
   assert.equal(s('Approve the fix #7: P, E (#zzzzzz)'),true); assert.equal(s('Approve the fix #70: P, E (#zzzzzz)','Approve the fix #17: P, x #7: y (#zzzzzz)','Decide what to do: P, Row #7: bad (#zzzzzz)'),false);
@@ -158,7 +162,8 @@ test('explain: a missing owner or repository goes to the contact',()=>{
   assert.match(ex({findOwner:{output:{...noRepo,repo:'https://github.com/a/b'}}}).what,/"https:\/\/github\.com\/a\/b"/);
   assert.match(ex({findOwner:{output:noRepo},route:{output:{lane:'unsure',evidence:{},verdicts:{}}}}).title,/^Decide what to do/);
   e=ex(noOwner({matches:0,app:''})); assert.equal(e.to,'me@x'); assert.match(e.title,/^Add the owner/); assert.match(e.what,/not clear which application of process P failed/);
-  assert.match(ex(noOwner({matches:2})).what,/has 2 rows for process P, application A\. It needs exactly one\./); assert.match(ex(noOwner({matches:1})).what,/has no codeReviewer for process P, application A/);});
+  assert.match(ex(noOwner({matches:2})).what,/has 2 rows for process P, application A\. It needs exactly one\./); assert.match(ex(noOwner({matches:1})).what,/has no codeReviewer for process P, application A/);
+  e=ex(noOwner({matches:1,ownerInvalid:'Jane Doe'})); assert.equal(e.to,'me@x'); assert.match(e.what,/the codeReviewer of process P, application A is "Jane Doe"\. It must be the e-mail address of one user\./);});
 test('explain: when a step breaks, the contact reads which one and why',()=>{
   let e=F.script_explain({cfgContact:'me@x',check:{error:{message:'Error invoking script task',detail:'Orchestrator did not return job '+K+' (502)'}}});
   assert.equal(e.to,'me@x'); assert.match(e.title,/^FaultTriage stopped: unknown process/); assert.match(e.what,new RegExp('Step: Looking up the job in Orchestrator\nProblem: .*'+K+' \\(502\\)'));
@@ -180,6 +185,11 @@ test('the built flow is the one of this source, and its retries have the names t
   const bodies=[...stripTypeScriptTypes(source).matchAll(/^function (script_\w+)\(\$vars\s*\) \{\n([^]*?)\n\}$/gm)]; assert.equal(bodies.length,built.length);
   for(const [,name,body] of bodies) assert.ok(built.some(b=>b.includes(plain(body))),name+' was changed after the last build: run scripts/build.sh');
   for(const post of ['dispatch','merge','commentReject','closePr']) assert.doesNotMatch(source.split('.step("'+post+'"')[1].split('.step')[0],/retryCount/,post);});
+// An older SDK leaves the exits of the outcomes out of the node, and uip 1.208.0 then refuses the flow.
+test('each human task of the built flow declares the exits of its outcomes and its error',()=>{const f=JSON.parse(readFileSync(new URL('../solution/FaultTriage/FaultTriage.flow',import.meta.url),'utf8'));
+  const nodes=[f,...Object.values(f.subflows||{})].flatMap(g=>g.nodes||[]).filter(n=>n.type==='uipath.human-in-the-loop.quick-form'); assert.equal(nodes.length,3);
+  for(const n of nodes){const exits=(n.handleCustomization||{groups:[]}).groups.flatMap(g=>g.handles.map(h=>h.id));
+    assert.deepEqual(exits,[...n.inputs.schema.outcomes.map(o=>'outcome-'+o.id),'error'],n.id);}});
 // The repo is public. The contact and the owners stay placeholders: scripts/pack.sh fills in the contact.
 test('no real e-mail address in the source, the solution or the rows, and the contact placeholder once in the flow',()=>{const at=(p)=>new URL('../'+p,import.meta.url);
   for(const dir of ['source','solution','data-fabric']) for(const f of readdirSync(at(dir),{recursive:true})){const p=dir+'/'+f.replace(/\\/g,'/'); if(statSync(at(p)).isFile()) for(const [a] of readFileSync(at(p),'utf8').matchAll(/[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/g)) assert.match(a,/@example\.com$/,p);}

@@ -18,7 +18,7 @@ FAULTTRIAGE_CONTACT=<e-mail> scripts/pack.sh 1.0.0        # solution/ -> dist/
 
 - **Former name:** versions 1.0.5 to 1.0.7 of the solution were called `CodingAgentTriage`.
 - **The contact** (`cfgContact`) is a placeholder in this repo. `pack.sh` fills in the real address.
-- **CLI and SDK:** `uip` 1.207.0 cannot pack this flow; 1.208.0-preview.439 can. `uip` takes `@uipath/maestro-builder-sdk` from the global npm folder, and from 1.209.0-preview.478 on it has to be 6.131.4 or newer.
+- **CLI and SDK:** `uip` 1.207.0 cannot pack this flow; 1.208.0 can. `uip` takes `@uipath/maestro-builder-sdk` from the global npm folder. Build with 6.141.14 or newer: 6.130.2 leaves the exits of the human tasks out of the `.flow`, and `uip maestro flow validate` then refuses it.
 - **Retries** are set with `retryCount` in the source. `build.sh` gives them the names that the package keeps.
 - **What makes two faults the same** is decided here and in `triage/src/signature.ts` of uipath-autofix. Change both together.
 - **Settings** are the variables that start with `cfg`: the models, the thresholds and the name of the Action's workflow file. Jev's thresholds were measured on `jev-1.14.0`: [measure again](tests/jev/README.md) before you change one of them, a question to Jev or `cfgJevModel`. The thresholds for asking Gemini Decision 1 and for its answers were not measured.

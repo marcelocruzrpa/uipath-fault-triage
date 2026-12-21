@@ -84,7 +84,8 @@ const askScreenFlow = flow("askScreen").name("Ask Gemini")
   .step("getShotLink", http({ ...ORCHESTRATOR, url: js`\`/odata/Buckets(\${($vars.findBucket.output.body.value[0] || { Id: 0 }).Id})/UiPath.Server.Configuration.OData.GetReadUri\``, headers: { "X-UIPATH-OrganizationUnitId": input("folderId") }, query: { path: js`$vars.start.output.shot.pathQuery`, expiryInMinutes: "1440" }, returns: { Uri: "string" } }), { version: "2.7", label: "Get the screenshot link" })
   .stepToRef("error", "endNoShot")
   .step("buildGemini", script(script_buildGemini, { returns: { requestBody: "string" } }), { version: "1.1", label: "Build the Gemini request" })
-  .step("askGemini", http({ ...GEMINI, url: "/v1beta/decisions", method: "POST", headers: JSON_BODY, body: js`($vars.buildGemini.output.requestBody)`, returns: { answers: "object" } }), { version: "2.7", label: "Ask Gemini which screen it is" })
+  // It only reads, so trying again changes nothing on the other side.
+  .step("askGemini", http({ ...GEMINI, url: "/v1beta/decisions", method: "POST", headers: JSON_BODY, body: js`($vars.buildGemini.output.requestBody)`, retryCount: 2, returns: { answers: "object" } }), { version: "2.7", label: "Ask Gemini which screen it is" })
   .return({ asked: js`true`, link: out("getShotLink", "body.Uri"), answers: out("askGemini", "body.answers") }, { name: "askScreenEnd", version: "1.0", label: "End" })
   .layout({
     nodes: { askScreenStart: place(0), findBucket: place(1), getShotLink: place(2), buildGemini: place(3), askGemini: place(4), askScreenEnd: place(5), endNoShot: place(3, 1) },
@@ -140,6 +141,21 @@ const reviewFlow = flow("reviewFix").name("Review the pull request")
 
 const NOTHING = { lane: js`""`, verdicts: js`({})`, model: js`""`, modelReason: js`""`, pullRequestUrl: js`""` };
 const DECIDED = { lane: out("route", "lane"), verdicts: out("route", "verdicts"), model: out("route", "model"), modelReason: out("route", "modelReason"), pullRequestUrl: out("waitForFix", "url") };
+// What the final task says, to the person who can act or to the contact.
+const TOLD = [
+  { id: "what", label: "What happened", type: "string", direction: "input", value: out("explain", "what"), controlType: "textarea" },
+  { id: "link", label: "Link", type: "string", direction: "input", value: out("explain", "link") },
+  { id: "process", label: "Process", type: "string", direction: "input", value: out("explain", "process") },
+  { id: "application", label: "Application", type: "string", direction: "input", value: out("explain", "application") },
+  { id: "jobkey", label: "Job key", type: "string", direction: "input", value: out("explain", "jobKey") },
+  { id: "error", label: "Error", type: "string", direction: "input", value: out("explain", "jobError"), controlType: "textarea" },
+  { id: "logtail", label: "Log tail", type: "string", direction: "input", value: out("explain", "logTail"), controlType: "textarea" },
+  { id: "jev", label: "Jev's answers", type: "string", direction: "input", value: out("explain", "jev"), controlType: "textarea" },
+  { id: "screen", label: "Gemini's screen answer", type: "string", direction: "input", value: out("explain", "screen"), controlType: "textarea" },
+  { id: "screenshot", label: "Screenshot link", type: "string", direction: "input", value: out("explain", "screenshot"), controlType: "textarea" },
+  { id: "reasons", label: "Why this lane", type: "string", direction: "input", value: out("explain", "reasons"), controlType: "textarea" },
+  { id: "personnote", label: "Note", type: "string", direction: "output", controlType: "textarea", description: "What you did outside the flow." }
+];
 
 export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
   .schemaVersion("1.9").name("FaultTriage").definitions(DEFS).openTails()
@@ -187,7 +203,7 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
     .stepToRef("error", "explain"), (e) => e, { version: "1.4", label: "Look at the screenshot?" })
   .step("route", script(script_route, { returns: { lane: "string", model: "string", modelReason: "string", verdicts: "object", evidence: "object", dispatchBody: "object" } }), { version: "1.1", label: "Pick the fix lane and Claude model" })
   .stepToRef("error", "explain")
-  .step("findOwner", script(script_findOwner, { returns: { app: "string", appProbability: "number", ownerColumn: "string", ownerEmail: "string", matches: "number", ownerMissing: "boolean", repo: "string", baseBranch: "string", repoMissing: "boolean" } }), { version: "1.1", label: "Find the owner and the repository" })
+  .step("findOwner", script(script_findOwner, { returns: { app: "string", appProbability: "number", ownerColumn: "string", ownerEmail: "string", matches: "number", ownerMissing: "boolean", ownerInvalid: "string", repo: "string", baseBranch: "string", repoMissing: "boolean" } }), { version: "1.1", label: "Find the owner and the repository" })
   .stepToRef("error", "explain")
   .branch("canFix", js`$vars.route.output.lane === "code" && !$vars.findOwner.output.ownerMissing && !$vars.findOwner.output.repoMissing`, (t) => t
     .step("dispatch", http({ ...GITHUB, returns: { workflow_run_id: "number", html_url: "string" }, url: js`\`/repos/\${$vars.findOwner.output.repo}/actions/workflows/\${$vars.cfgWorkflowFile}/dispatches\``, method: "POST", headers: JSON_BODY, body: js`(JSON.stringify({ ref: $vars.findOwner.output.baseBranch, inputs: $vars.route.output.dispatchBody, return_run_details: true }))` }), { version: "2.7", label: "Start the fix Action" })
@@ -208,19 +224,13 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
           .return({ ...DECIDED, outcome: out("reviewFix", "result") }, { name: "endReviewed", version: "1.0", label: "End: merged, or rejected and closed" }), (n) => n.stepToRef("explain"), { version: "1.4", label: "Merged or rejected?" }) },
     ], (d) => d, { version: "1.4", label: "What did the fix Action do?" }), (n) => n, { version: "1.4", label: "Can the code be fixed?" })
   .step("explain", script(script_explain, { returns: { to: "string", title: "string", what: "string", link: "string", process: "string", application: "string", jobKey: "string", jobError: "string", logTail: "string", jev: "string", screen: "string", screenshot: "string", reasons: "string", lane: "string", verdicts: "object", pullRequestUrl: "string" } }), { version: "1.1", label: "Say what happened and who can act" })
-  .step("tellPerson", hitl({ variant: "quick-form", title: "=js:$vars.explain.output.title", priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: "=js:$vars.explain.output.to" } }, fields: [
-    { id: "what", label: "What happened", type: "string", direction: "input", value: out("explain", "what"), controlType: "textarea" },
-    { id: "link", label: "Link", type: "string", direction: "input", value: out("explain", "link") },
-    { id: "process", label: "Process", type: "string", direction: "input", value: out("explain", "process") },
-    { id: "application", label: "Application", type: "string", direction: "input", value: out("explain", "application") },
-    { id: "jobkey", label: "Job key", type: "string", direction: "input", value: out("explain", "jobKey") },
-    { id: "error", label: "Error", type: "string", direction: "input", value: out("explain", "jobError"), controlType: "textarea" },
-    { id: "logtail", label: "Log tail", type: "string", direction: "input", value: out("explain", "logTail"), controlType: "textarea" },
-    { id: "jev", label: "Jev's answers", type: "string", direction: "input", value: out("explain", "jev"), controlType: "textarea" },
-    { id: "screen", label: "Gemini's screen answer", type: "string", direction: "input", value: out("explain", "screen"), controlType: "textarea" },
-    { id: "screenshot", label: "Screenshot link", type: "string", direction: "input", value: out("explain", "screenshot"), controlType: "textarea" },
-    { id: "reasons", label: "Why this lane", type: "string", direction: "input", value: out("explain", "reasons"), controlType: "textarea" },
-    { id: "personnote", label: "Note", type: "string", direction: "output", controlType: "textarea", description: "What you did outside the flow." }], outcomes: ["Done"] }), { version: "1.9", label: "Tell the person who can act" })
+  .step("tellPerson", hitl({ variant: "quick-form", title: "=js:$vars.explain.output.title", priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: "=js:$vars.explain.output.to" } }, fields: TOLD, outcomes: ["Done"] }), { version: "1.9", label: "Tell the person who can act" })
+  // A task that cannot be given to its person goes to the contact, with the reason. If that fails too, the run fails.
+  .onError((h) => h
+    .step("tellContact", hitl({ variant: "quick-form", title: "=js:$vars.explain.output.title", priority: "Medium", recipient: { channels: ["ActionCenter"], assignee: { type: "user", value: "=js:$vars.cfgContact" } }, fields: [
+      { id: "undelivered", label: "Why it came to you", type: "string", direction: "input", value: js`"This task could not be given to " + $vars.explain.output.to + ": " + (($vars.tellPerson?.error?.message) || "no details") + "\\nPass it on, or correct the address in FaultTriageConfig."`, controlType: "textarea" },
+      ...TOLD], outcomes: ["Done"] }), { version: "1.9", label: "Give the task to the contact" })
+    .return({ ...NOTHING, outcome: js`"handed_to_contact"`, lane: out("explain", "lane"), verdicts: out("explain", "verdicts"), pullRequestUrl: out("explain", "pullRequestUrl") }, { name: "endToldContact", version: "1.0", label: "End: handed to the contact" }))
   .return({ ...NOTHING, outcome: js`"handed_to_person"`, lane: out("explain", "lane"), verdicts: out("explain", "verdicts"), pullRequestUrl: out("explain", "pullRequestUrl") }, { name: "endTold", version: "1.0", label: "End: handed to a person" })
   // The main line is one row. Quiet endings and detours are above it, the way to a person below it: there
   // all lines run into one. A column stays free after a quiet ending, so that it is under its own note.
@@ -232,12 +242,13 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
       // Three exits need a higher step; its middle stays on the row.
       canFix: place(14), dispatch: place(15), waitForFix: place(16), byResult: at(column(17), row(0) - 16, dim(96, 128)),
       reviewFix: place(18), reviewed: place(19), endReviewed: place(20), tracked: place(18, -1), onGitHub: place(19, -1), endTracked: place(20, -1),
-      explain: place(20, 1), tellPerson: place(21, 1), endTold: place(22, 1),
+      explain: place(20, 1), tellPerson: place(21, 1), endTold: place(22, 1), tellContact: place(21, 2), endToldContact: place(22, 2),
     },
     edges: {
       "check->explain": down(1, 0, 1), "config->explain": down(2, 0, 1), "onIt->explain": down(5, 0, 1), "askText->explain": down(8, 0, 1), "askScreen->explain": down(11, -1, 1),
       "route->explain": down(12, 0, 1), "findOwner->explain": down(13, 0, 1), "canFix->explain": down(14, 0, 1), "dispatch->explain": down(15, 0, 1), "waitForFix->explain": down(16, 0, 1),
       "byResult->explain": down(17, 0, 1, 80), "reviewFix->explain": down(18, 0, 1), "reviewed->explain": down(19, 0, 1), "tracked->explain": down(18, -1, 1), "onGitHub->explain": down(19, -1, 1),
+      "tellPerson->tellContact": down(21, 1, 2),
     },
   })
   // The numbers and names are those of "How it decides" in the README.
@@ -247,7 +258,7 @@ export default flow("50bf435b-effc-4b3e-9a8b-ecdbcd2c68d8")
     note("noteCause", "green", 8, 13, "### 3. Find the cause\nJev reads the error and the log. Gemini looks at the screenshot only if the robot failed on a screen and the text is not enough.\nTheir answers decide: sign-in, system, code or unsure. That picks the owner and, for code, the Claude model.\n\n**Ends here** if Jev reads no real issue."),
     note("noteFix", "blue", 14, 17, "### 4. Fix a bug\nOnly if the cause is in the code and the owner and repository are known. Starts the fix Action on GitHub and waits up to 12 hours for its result."),
     note("noteMerge", "yellow", 18, 20, "### 5. Merge\nThe code reviewer approves or rejects the pull request. Only the approved commit is merged. A rejected pull request is closed with the reviewer's notes.\n\n**Ends here** too if the fault was already open on GitHub and someone has an open task for it."),
-    note("notePerson", "pink", 20, 22, "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, a fault that is open on GitHub without a task, or a step that broke.", row(2) + 16),
+    note("notePerson", "pink", 20, 22, "### A person takes over\nWhatever the flow cannot finish becomes one task that says what happened, with a link: a sign-in or system problem, an unsure cause, no pull request, a refused merge, a fault that is open on GitHub without a task, or a step that broke.\n\nA task that cannot be given to its person goes to the contact.", row(3) + 16),
   ])
   .build();
 
@@ -377,6 +388,8 @@ function script_explain($vars: FlowVars) {
     const at = "process " + f.processName + ", application " + owner.app;
     what = (!owner.app
       ? "It is not clear which application of process " + f.processName + " failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription."
+      : owner.matches === 1 && owner.ownerInvalid
+        ? "In FaultTriageConfig, the " + owner.ownerColumn + " of " + at + " is \"" + owner.ownerInvalid + "\". It must be the e-mail address of one user."
       : owner.matches === 1
         ? "FaultTriageConfig has no " + owner.ownerColumn + " for " + at + "."
         : "FaultTriageConfig has " + owner.matches + " rows for " + at + ". It needs exactly one.")
@@ -767,7 +780,9 @@ function script_findOwner($vars: FlowVars) {
   const oneReviewer = all.every((r: any) => r.codeReviewer === all[0].codeReviewer);
   const rows = lane === "unsure" && app === "" && oneReviewer ? all.slice(0, 1) : all.filter((r: any) => r.appName === app);
   const row: any = rows.length === 1 ? rows[0] : {};
-  const ownerEmail = row[column] || "";
+  // A task for an address that is not one fails, and then reaches nobody. Such a cell goes to the contact.
+  const cell = row[column] || "";
+  const ownerEmail = /^[^\s@,;]+@[^\s@,;]+$/.test(cell) ? cell : "";
   const repo = row.repo || "";
   return {
     app: app,
@@ -776,6 +791,7 @@ function script_findOwner($vars: FlowVars) {
     ownerEmail: ownerEmail,
     matches: rows.length,
     ownerMissing: ownerEmail === "",
+    ownerInvalid: ownerEmail === "" ? cell : "",
     repo: repo,
     baseBranch: row.baseBranch || "main",
     // Only a code fix needs the repository.
@@ -796,7 +812,8 @@ function script_runResult($vars: FlowVars) {
   return {
     kind: kind,
     number: number,
-    url: kind === "none" ? "" : repo + (kind === "issue" ? "/issues/" : "/pull/") + number,
+    // A comment can be on an issue or a pull request. GitHub sends /issues/ on to the pull request, not back.
+    url: kind === "none" ? "" : repo + (kind === "pr" || kind === "merged" ? "/pull/" : "/issues/") + number,
   };
 }
 
