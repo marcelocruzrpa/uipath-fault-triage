@@ -1690,7 +1690,7 @@
         }
       },
       "inputs": {
-        "script": "\n  const ev = $vars.check.output.fault;\n  const a      = $vars.askText.output.answers;\n  // Asked when the screen gate (needScreen) let Gemini run and the screenshot could be opened. A\n  // missing screenshot is not an error: the lane then follows from the text alone.\n  const shot = $vars.askText.output.shot;\n  const onScreen = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;\n  const asked = $vars.askScreen?.output?.asked === true;\n  const gem = $vars.askScreen?.output?.answers || {};\n  const r2 = (x        ) => Math.round(x * 100) / 100;\n  const file = shot.found ? shot.path + \" in bucket \" + shot.bucket : \"\";\n\n  const j = {\n    isReal: a.is_real.noul,\n    uiStep: a.ui_step.noul,\n    textEnough: a.text_enough.noul,\n    credentials: a.cause.probabilities.credentials,\n    infrastructure: a.cause.probabilities.infrastructure,\n    codeDefect: a.cause.probabilities.code_defect,\n    fixInCode: a.fix_in_code.noul,\n    complexity: a.fix_complexity.score,\n    // The chance that the fix is more than a small change. The score alone can hide a split answer.\n    bigChange: a.fix_complexity.probabilities[\"2\"] + a.fix_complexity.probabilities[\"3\"],\n    investigate: a.needs_investigation.noul,\n  };\n  const g      = asked ? gem.screen_state.probabilities : {};\n\n  // Lane: first match wins, screen evidence first. Gemini not asked is by design, not a failure.\n  let lane = \"unsure\";\n  let why = \"no rule matched\";\n  if (asked && g.login_or_password_expired >= $vars.cfgCredScreen) {\n    lane = \"creds\"; why = \"Gemini login_or_password_expired \" + r2(g.login_or_password_expired) + \" >= \" + $vars.cfgCredScreen;\n  } else if (asked && g.error_page >= $vars.cfgInfraScreen) {\n    lane = \"infra\"; why = \"Gemini error_page \" + r2(g.error_page) + \" >= \" + $vars.cfgInfraScreen;\n  } else if (j.credentials >= $vars.cfgCredCause) {\n    lane = \"creds\"; why = \"Jev credentials \" + r2(j.credentials) + \" >= \" + $vars.cfgCredCause;\n  } else if (j.infrastructure >= $vars.cfgInfraCause) {\n    lane = \"infra\"; why = \"Jev infrastructure \" + r2(j.infrastructure) + \" >= \" + $vars.cfgInfraCause;\n  } else if (j.codeDefect >= $vars.cfgCodeCause && j.fixInCode >= $vars.cfgCodeFix && (!asked || g.app_normal >= $vars.cfgCodeScreen)) {\n    lane = \"code\";\n    why = \"Jev code_defect \" + r2(j.codeDefect) + \", fix_in_code \" + r2(j.fixInCode)\n      + (asked ? \", Gemini app_normal \" + r2(g.app_normal) : \", Gemini not asked\");\n  }\n\n  // Claude model (code lane only).\n  let model = \"\";\n  let modelReason = \"\";\n  if (lane === \"code\") {\n    const simple = j.bigChange < $vars.cfgSimpleMaxBig && j.investigate < $vars.cfgSimpleMaxInvestigate;\n    model = simple ? $vars.cfgSimpleModel : $vars.cfgComplexModel;\n    modelReason = model + \": complexity \" + r2(j.complexity) + \", chance of a larger change \" + r2(j.bigChange) + \", needs investigation \" + r2(j.investigate);\n  }\n\n  const jevText = \"is_real \" + r2(j.isReal) + \"; ui_step \" + r2(j.uiStep) + \"; text_enough \" + r2(j.textEnough)\n    + \"; cause: credentials \" + r2(j.credentials) + \", infrastructure \" + r2(j.infrastructure) + \", code_defect \" + r2(j.codeDefect)\n    + \"; fix_in_code \" + r2(j.fixInCode) + \"; fix_complexity \" + r2(j.complexity) + \"; needs_investigation \" + r2(j.investigate);\n  const screenText = asked\n    ? \"login_or_password_expired \" + r2(g.login_or_password_expired) + \", error_page \" + r2(g.error_page) + \", app_normal \" + r2(g.app_normal)\n    : (!onScreen ? \"not asked: ui_step \" : shot.found ? \"screenshot could not be opened: ui_step \" : \"no screenshot of this job in the robot log: ui_step \") + r2(j.uiStep) + \", text_enough \" + r2(j.textEnough);\n\n  const logTail         = $vars.askText.output.logTail;\n  return {\n    lane: lane,\n    model: model,\n    modelReason: modelReason,\n    verdicts: { jev: a, gemini: asked ? gem : null, laneReason: why },\n    evidence: {\n      process: ev.place || ev.processName,\n      jobKey: ev.jobKey,\n      error: ev.error,\n      logTail: logTail,\n      // First what matters to the person: this may be a fault that is already being handled.\n      jev: ($vars.onIt.output.hint ? $vars.onIt.output.hint + \"\\n\" : \"\") + jevText,\n      screen: screenText,\n      reasons: \"Lane \" + lane + \": \" + why + (modelReason ? \". Model \" + modelReason : \"\"),\n      screenshot: asked ? $vars.askScreen?.output?.link + \"\\nThe link works for 24 hours. The file is \" + file + \".\" : file || \"none of this job in the robot log\",\n    },\n    // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.\n    // GitHub prints them in the run log as they are: robots must not log personal data or secrets.\n    dispatchBody: {\n      job_key: ev.jobKey,\n      process_key: ev.processKey,\n      decided_action: \"fix\",\n      decided_model: model,\n      info: ev.error.slice(0, 20000),\n      log_tail: logTail.slice(-4000),\n      triage_notes: \"Jev: \" + jevText + \"\\nScreen (Gemini): \" + screenText + \"\\nModel: \" + modelReason,\n      pr_branch: \"fix/\" + ev.jobKey,\n    },\n  };\n",
+        "script": "\n  const ev = $vars.check.output.fault;\n  const a      = $vars.askText.output.answers;\n  // Asked when the screen gate (needScreen) let Gemini run, the screenshot could be opened and Gemini\n  // answered. Otherwise the lane follows from the text alone, and the evidence says why.\n  const shot = $vars.askText.output.shot;\n  const onScreen = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;\n  const seen = $vars.askScreen?.output || {};\n  const gem = seen.answers || {};\n  // An answer without probabilities is no answer.\n  const asked = seen.asked === true && Boolean(gem.screen_state?.probabilities);\n  // There was a link to the screenshot, but no answer about it.\n  const silent = !asked && Boolean(seen.link);\n  const r2 = (x        ) => Math.round(x * 100) / 100;\n  const file = shot.found ? shot.path + \" in bucket \" + shot.bucket : \"\";\n\n  const j = {\n    isReal: a.is_real.noul,\n    uiStep: a.ui_step.noul,\n    textEnough: a.text_enough.noul,\n    credentials: a.cause.probabilities.credentials,\n    infrastructure: a.cause.probabilities.infrastructure,\n    codeDefect: a.cause.probabilities.code_defect,\n    fixInCode: a.fix_in_code.noul,\n    complexity: a.fix_complexity.score,\n    // The chance that the fix is more than a small change. The score alone can hide a split answer.\n    bigChange: a.fix_complexity.probabilities[\"2\"] + a.fix_complexity.probabilities[\"3\"],\n    investigate: a.needs_investigation.noul,\n  };\n  const g      = asked ? gem.screen_state.probabilities : {};\n\n  // Lane: first match wins, screen evidence first. Gemini not asked is by design, not a failure.\n  let lane = \"unsure\";\n  let why = \"no rule matched\";\n  if (asked && g.login_or_password_expired >= $vars.cfgCredScreen) {\n    lane = \"creds\"; why = \"Gemini login_or_password_expired \" + r2(g.login_or_password_expired) + \" >= \" + $vars.cfgCredScreen;\n  } else if (asked && g.error_page >= $vars.cfgInfraScreen) {\n    lane = \"infra\"; why = \"Gemini error_page \" + r2(g.error_page) + \" >= \" + $vars.cfgInfraScreen;\n  } else if (j.credentials >= $vars.cfgCredCause) {\n    lane = \"creds\"; why = \"Jev credentials \" + r2(j.credentials) + \" >= \" + $vars.cfgCredCause;\n  } else if (j.infrastructure >= $vars.cfgInfraCause) {\n    lane = \"infra\"; why = \"Jev infrastructure \" + r2(j.infrastructure) + \" >= \" + $vars.cfgInfraCause;\n  } else if (j.codeDefect >= $vars.cfgCodeCause && j.fixInCode >= $vars.cfgCodeFix && (!asked || g.app_normal >= $vars.cfgCodeScreen)) {\n    lane = \"code\";\n    why = \"Jev code_defect \" + r2(j.codeDefect) + \", fix_in_code \" + r2(j.fixInCode)\n      + (asked ? \", Gemini app_normal \" + r2(g.app_normal) : silent ? \", Gemini did not answer\" : \", Gemini not asked\");\n  }\n\n  // Claude model (code lane only).\n  let model = \"\";\n  let modelReason = \"\";\n  if (lane === \"code\") {\n    const simple = j.bigChange < $vars.cfgSimpleMaxBig && j.investigate < $vars.cfgSimpleMaxInvestigate;\n    model = simple ? $vars.cfgSimpleModel : $vars.cfgComplexModel;\n    modelReason = model + \": complexity \" + r2(j.complexity) + \", chance of a larger change \" + r2(j.bigChange) + \", needs investigation \" + r2(j.investigate);\n  }\n\n  const jevText = \"is_real \" + r2(j.isReal) + \"; ui_step \" + r2(j.uiStep) + \"; text_enough \" + r2(j.textEnough)\n    + \"; cause: credentials \" + r2(j.credentials) + \", infrastructure \" + r2(j.infrastructure) + \", code_defect \" + r2(j.codeDefect)\n    + \"; fix_in_code \" + r2(j.fixInCode) + \"; fix_complexity \" + r2(j.complexity) + \"; needs_investigation \" + r2(j.investigate);\n  const screenText = asked\n    ? \"login_or_password_expired \" + r2(g.login_or_password_expired) + \", error_page \" + r2(g.error_page) + \", app_normal \" + r2(g.app_normal)\n    : (!onScreen ? \"not asked: ui_step \" : silent ? \"Gemini did not answer (\" + (seen.problem || \"no probabilities\") + \"): ui_step \" : shot.found ? \"screenshot could not be opened: ui_step \" : \"no screenshot of this job in the robot log: ui_step \") + r2(j.uiStep) + \", text_enough \" + r2(j.textEnough);\n\n  const logTail         = $vars.askText.output.logTail;\n  return {\n    lane: lane,\n    model: model,\n    modelReason: modelReason,\n    verdicts: { jev: a, gemini: asked ? gem : null, laneReason: why },\n    evidence: {\n      process: ev.place || ev.processName,\n      jobKey: ev.jobKey,\n      error: ev.error,\n      logTail: logTail,\n      // First what matters to the person: this may be a fault that is already being handled.\n      jev: ($vars.onIt.output.hint ? $vars.onIt.output.hint + \"\\n\" : \"\") + jevText,\n      screen: screenText,\n      reasons: \"Lane \" + lane + \": \" + why + (modelReason ? \". Model \" + modelReason : \"\"),\n      screenshot: seen.link ? seen.link + \"\\nThe link works for 24 hours. The file is \" + file + \".\" : file || \"none of this job in the robot log\",\n    },\n    // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.\n    // GitHub prints them in the run log as they are: robots must not log personal data or secrets.\n    dispatchBody: {\n      job_key: ev.jobKey,\n      process_key: ev.processKey,\n      decided_action: \"fix\",\n      decided_model: model,\n      info: ev.error.slice(0, 20000),\n      log_tail: logTail.slice(-4000),\n      triage_notes: \"Jev: \" + jevText + \"\\nScreen (Gemini): \" + screenText + \"\\nModel: \" + modelReason,\n      pr_branch: \"fix/\" + ev.jobKey,\n    },\n  };\n",
         "errorHandlingEnabled": true
       }
     },
@@ -1798,7 +1798,7 @@
         }
       },
       "inputs": {
-        "script": "\n  const lane = $vars.route.output.lane;\n  const column = lane === \"infra\" ? \"platformOwner\" : lane === \"creds\" ? \"credentialsOwner\" : \"codeReviewer\";\n  // Jev's pick counts only for a mapped application and from cfgAppPick up.\n  const answer = $vars.askText.output.answers.app;\n  const picked = $vars.askText.output.apps.find((x) => answer && x.key === answer.choice);\n  const appProbability = picked ? answer.probabilities[picked.key] : 0;\n  const app = picked && appProbability >= $vars.cfgAppPick ? picked.name : \"\";\n  const all = $vars.config.output.rows;\n  // An unsure fault often does not name its application. It can still go to a person when all\n  // applications of the process have the same code reviewer.\n  const oneReviewer = all.every((r     ) => r.codeReviewer === all[0].codeReviewer);\n  const rows = lane === \"unsure\" && app === \"\" && oneReviewer ? all.slice(0, 1) : all.filter((r     ) => r.appName === app);\n  const row      = rows.length === 1 ? rows[0] : {};\n  // A task for an address that is not one fails, and then reaches nobody. Such a cell goes to the contact.\n  const cell = row[column] || \"\";\n  const ownerEmail = /^[^\\s@,;]+@[^\\s@,;]+$/.test(cell) ? cell : \"\";\n  const repo = row.repo || \"\";\n  return {\n    app: app,\n    appProbability: appProbability,\n    ownerColumn: column,\n    ownerEmail: ownerEmail,\n    matches: rows.length,\n    ownerMissing: ownerEmail === \"\",\n    ownerInvalid: ownerEmail === \"\" ? cell : \"\",\n    repo: repo,\n    baseBranch: row.baseBranch || \"main\",\n    // Only a code fix needs the repository.\n    repoMissing: !/^[\\w.-]+\\/[\\w.-]+$/.test(repo),\n  };\n",
+        "script": "\n  const lane = $vars.route.output.lane;\n  const column = lane === \"infra\" ? \"platformOwner\" : lane === \"creds\" ? \"credentialsOwner\" : \"codeReviewer\";\n  // Jev's pick counts only for a mapped application and from cfgAppPick up.\n  const answer = $vars.askText.output.answers.app;\n  const picked = $vars.askText.output.apps.find((x) => answer && x.key === answer.choice);\n  const appProbability = picked ? answer.probabilities[picked.key] : 0;\n  const app = picked && appProbability >= $vars.cfgAppPick ? picked.name : \"\";\n  const all = $vars.config.output.rows;\n  // A fault often does not name its application. It does not have to when the choice changes nothing: for an\n  // unsure fault when all applications of the process have the same code reviewer, for a fix when they also\n  // have the same repository and branch.\n  const same = (value                    ) => all.every((r     ) => value(r) === value(all[0]));\n  const anyRow = same((r) => r.codeReviewer) && (lane === \"unsure\" || (lane === \"code\" && same((r) => r.repo) && same((r) => r.baseBranch || \"main\")));\n  const rows = app === \"\" && anyRow ? all.slice(0, 1) : all.filter((r     ) => r.appName === app);\n  const row      = rows.length === 1 ? rows[0] : {};\n  // A task for an address that is not one fails, and then reaches nobody. Such a cell goes to the contact.\n  const cell = row[column] || \"\";\n  const ownerEmail = /^[^\\s@,;]+@[^\\s@,;]+$/.test(cell) ? cell : \"\";\n  const repo = row.repo || \"\";\n  return {\n    app: app,\n    appProbability: appProbability,\n    ownerColumn: column,\n    ownerEmail: ownerEmail,\n    matches: rows.length,\n    ownerMissing: ownerEmail === \"\",\n    ownerInvalid: ownerEmail === \"\" ? cell : \"\",\n    repo: repo,\n    baseBranch: row.baseBranch || \"main\",\n    // Only a code fix needs the repository.\n    repoMissing: !/^[\\w.-]+\\/[\\w.-]+$/.test(repo),\n  };\n",
         "errorHandlingEnabled": true
       }
     },
@@ -3506,7 +3506,7 @@
         }
       },
       "inputs": {
-        "script": "\n  // Everything that needs a person comes here: one task, for the one who can act on it. Nothing\n  // ends in silence. The order matters: what happened last counts.\n  const f = $vars.check?.output?.fault || {};\n  const route = $vars.route?.output || { lane: \"\", evidence: {}, verdicts: {} };\n  const owner = $vars.findOwner?.output || {};\n  const result = { kind: $vars.waitForFix?.output?.kind, number: $vars.waitForFix?.output?.number, url: $vars.waitForFix?.output?.url || \"\" };\n  const evidence = route.evidence;\n  const contact = $vars.cfgContact;\n  const says = (e     ) => [e.status, e.message, e.detail]\n    .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n    .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  // Only an HTTP step keeps its error in output. A sub-flow's error is that of the step that failed in it.\n  const steps                  = [\n    [\"Looking up the job in Orchestrator\", $vars.check?.error],\n    [\"Reading the setup of the process from Data Fabric (FaultTriageConfig)\", $vars.config?.error],\n    [\"Comparing the fault with earlier faults and open tasks\", $vars.onIt?.error],\n    [\"Reading the robot log and asking Jev\", $vars.askText?.error],\n    [\"Asking Gemini about the screenshot\", $vars.askScreen?.error],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error],\n    [\"Finding the owner and the repository\", $vars.findOwner?.error],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error ? $vars.dispatch?.output : null],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitForFix?.error],\n    [\"Looking for an open task of this fault\", $vars.tracked?.error],\n    [\"Handling the pull request on GitHub\", $vars.reviewFix?.error],\n  ];\n  const broken = steps.find((x) => Boolean(x[1]));\n  // In the title, so that the same bug in another folder finds this task (script_sameTask).\n  const thread = \" #\" + result.number;\n\n  let ask = \"Decide what to do\";\n  let what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  let to = owner.ownerEmail || contact;\n  const link = result.url || $vars.dispatch?.output?.body?.html_url || \"\";\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1]) || \"no details\")\n      // Posting the notes or closing can fail after the decision. Then the pull request still looks open.\n      + ($vars.reviewFix?.error ? \"\\nIf its approval task is already completed with Reject, do not merge the pull request: read the notes in that task and close it on GitHub.\" : \"\");\n    to = contact;\n  } else if ($vars.reviewFix?.output?.result === \"not_merged\") {\n    ask = \"Not merged\" + thread;\n    what = \"You approved pull request #\" + result.number + \", but GitHub did not merge it: \" + (says($vars.reviewFix?.output?.answer || {}) || \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\" + thread;\n    what = \"The fix Action opened no pull request. Issue #\" + result.number + \" says why, and what it found.\"\n      + \"\\nClose the issue when you are done. While it is open, the Action may only add a comment there when the fault comes back.\";\n  } else if (result.kind === \"comment\") {\n    ask = \"Still open on GitHub\" + thread;\n    what = \"This fault is already open on GitHub as\" + thread + \", so the fix Action only added a comment there. There is no open task for\" + thread + \" from the last 3 days, so maybe nobody is working on it.\"\n      + \"\\nIf you still have an older task for\" + thread + \", use that one. If not, finish or close\" + thread + \" on GitHub. While it is open, the Action starts no new fix for this fault.\";\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.waitForFix?.output?.finished\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    const at = \"process \" + f.processName + \", application \" + owner.app;\n    what = (!owner.app\n      ? \"It is not clear which application of process \" + f.processName + \" failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription.\"\n      : owner.matches === 1 && owner.ownerInvalid\n        ? \"In FaultTriageConfig, the \" + owner.ownerColumn + \" of \" + at + \" is \\\"\" + owner.ownerInvalid + \"\\\". It must be the e-mail address of one user.\"\n      : owner.matches === 1\n        ? \"FaultTriageConfig has no \" + owner.ownerColumn + \" for \" + at + \".\"\n        : \"FaultTriageConfig has \" + owner.matches + \" rows for \" + at + \". It needs exactly one.\")\n      + \"\\nNobody else was told about this fault.\";\n    to = contact;\n  } else if (route.lane === \"code\") {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but FaultTriageConfig has \" + (owner.repo ? \"the repository \\\"\" + owner.repo + \"\\\"\" : \"no repository\") + \" for process \" + f.processName + \", application \" + owner.app + \". It must look like owner/name. No fix was started.\";\n    to = contact;\n  } else if (route.lane === \"infra\") {\n    ask = \"Restore the system\";\n    what = \"The target system or the network looks down. No fix was started.\";\n  } else if (route.lane === \"creds\") {\n    ask = \"Fix the sign-in\";\n    what = \"The robot's sign-in failed or its password has expired. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + ($vars.onIt?.output?.title || f.processName || \"unknown process\"),\n    what: what,\n    link: link,\n    process: f.place || f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: $vars.askText?.output?.logTail || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    screenshot: evidence.screenshot || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: route.lane,\n    verdicts: route.verdicts,\n    pullRequestUrl: result.kind === \"pr\" ? result.url : \"\",\n  };\n"
+        "script": "\n  // Everything that needs a person comes here: one task, for the one who can act on it. Nothing\n  // ends in silence. The order matters: what happened last counts.\n  const f = $vars.check?.output?.fault || {};\n  const route = $vars.route?.output || { lane: \"\", evidence: {}, verdicts: {} };\n  const owner = $vars.findOwner?.output || {};\n  const result = { kind: $vars.waitForFix?.output?.kind, number: $vars.waitForFix?.output?.number, url: $vars.waitForFix?.output?.url || \"\" };\n  const evidence = route.evidence;\n  const contact = $vars.cfgContact;\n  const says = (e     ) => [e.status, e.message, e.detail]\n    .filter((x) => x !== undefined && x !== null && x !== \"\" && x !== \"Received failure from vendor system\")\n    .map((x) => String(x).replace(/^HTTP Status: \\d+ - /, \"\")).join(\" · \").slice(0, 900);\n  // Only an HTTP step keeps its error in output. A sub-flow's error is that of the step that failed in it.\n  const steps                  = [\n    [\"Looking up the job in Orchestrator\", $vars.check?.error],\n    [\"Reading the setup of the process from Data Fabric (FaultTriageConfig)\", $vars.config?.error],\n    [\"Comparing the fault with earlier faults and open tasks\", $vars.onIt?.error],\n    [\"Reading the robot log and asking Jev\", $vars.askText?.error],\n    [\"Asking Gemini about the screenshot\", $vars.askScreen?.error],\n    [\"Reading the answers of Jev and Gemini\", $vars.route?.error],\n    [\"Finding the owner and the repository\", $vars.findOwner?.error],\n    [\"Starting the fix Action on GitHub\", $vars.dispatch?.error ? $vars.dispatch?.output : null],\n    [\"Waiting for the fix Action on GitHub\", $vars.waitForFix?.error],\n    [\"Looking for an open task of this fault\", $vars.tracked?.error],\n    [\"Handling the pull request on GitHub\", $vars.reviewFix?.error],\n  ];\n  const broken = steps.find((x) => Boolean(x[1]));\n  // In the title, so that the same bug in another folder finds this task (script_sameTask).\n  const thread = \" #\" + result.number;\n\n  let ask = \"Decide what to do\";\n  let what = \"The evidence does not say clearly whether this is a problem with the system, the sign-in or the code. No fix was started.\";\n  let to = owner.ownerEmail || contact;\n  const link = result.url || $vars.dispatch?.output?.body?.html_url || \"\";\n  if (broken) {\n    ask = \"FaultTriage stopped\";\n    what = \"FaultTriage could not finish, so this fault needs you.\\nStep: \" + broken[0] + \"\\nProblem: \" + (says(broken[1]) || \"no details\")\n      // Posting the notes or closing can fail after the decision. Then the pull request still looks open.\n      + ($vars.reviewFix?.error ? \"\\nIf its approval task is already completed with Reject, do not merge the pull request: read the notes in that task and close it on GitHub.\" : \"\");\n    to = contact;\n  } else if ($vars.reviewFix?.output?.result === \"not_merged\") {\n    ask = \"Not merged\" + thread;\n    what = \"You approved pull request #\" + result.number + \", but GitHub did not merge it: \" + (says($vars.reviewFix?.output?.answer || {}) || \"no confirmation\")\n      + \"\\nIf it changed after you approved it, look at the new changes first, then merge or close it on GitHub.\";\n  } else if (result.kind === \"issue\") {\n    ask = \"Read the diagnosis\" + thread;\n    what = \"The fix Action opened no pull request. Issue #\" + result.number + \" says why, and what it found.\"\n      + \"\\nClose the issue when you are done. While it is open, the Action may only add a comment there when the fault comes back.\";\n  } else if (result.kind === \"comment\") {\n    ask = \"Still open on GitHub\" + thread;\n    what = \"This fault is already open on GitHub as\" + thread + \", so the fix Action only added a comment there. There is no open task for\" + thread + \" from the last 3 days, so maybe nobody is working on it.\"\n      + \"\\nIf you still have an older task for\" + thread + \", use that one. If not, finish or close\" + thread + \" on GitHub. While it is open, the Action starts no new fix for this fault.\";\n  } else if (result.kind === \"merged\") {\n    ask = \"Fixed, but the fault is back\";\n    what = \"The fix for this fault, pull request #\" + result.number + \", is already merged, but the job still failed. Check that the new version is published and that the process uses it. If it is, the fix was not enough.\";\n  } else if (result.kind === \"none\") {\n    ask = \"No result from the fix Action\";\n    what = $vars.waitForFix?.output?.finished\n      ? \"The fix Action ended without a pull request, an issue or a comment. It failed, was stopped, is switched off or reached its daily limit. The run says which.\"\n      : \"The fix Action has not finished after 12 hours.\";\n  } else if (owner.ownerMissing) {\n    ask = \"Add the owner\";\n    const at = \"process \" + f.processName + \", application \" + owner.app;\n    what = (!owner.app\n      ? \"It is not clear which application of process \" + f.processName + \" failed, so FaultTriage could not pick an owner from FaultTriageConfig. If an application is missing there, add it. If not, describe it better in appDescription.\"\n      : owner.matches === 1 && owner.ownerInvalid\n        ? \"In FaultTriageConfig, the \" + owner.ownerColumn + \" of \" + at + \" is \\\"\" + owner.ownerInvalid + \"\\\". It must be the e-mail address of one user.\"\n      : owner.matches === 1\n        ? \"FaultTriageConfig has no \" + owner.ownerColumn + \" for \" + at + \".\"\n        : \"FaultTriageConfig has \" + owner.matches + \" rows for \" + at + \". It needs exactly one.\")\n      + \"\\nNobody else was told about this fault.\";\n    to = contact;\n  } else if (route.lane === \"code\") {\n    ask = \"Add the repository\";\n    what = \"This is a fault in the code, but FaultTriageConfig has \" + (owner.repo ? \"the repository \\\"\" + owner.repo + \"\\\"\" : \"no repository\") + \" for process \" + f.processName + (owner.app ? \", application \" + owner.app : \"\") + \". It must look like owner/name. No fix was started.\";\n    to = contact;\n  } else if (route.lane === \"infra\") {\n    ask = \"Restore the system\";\n    what = \"The target system or the network looks down. No fix was started.\";\n  } else if (route.lane === \"creds\") {\n    ask = \"Fix the sign-in\";\n    what = \"The robot's sign-in failed or its password has expired. No fix was started.\";\n  }\n  return {\n    to: to,\n    title: ask + \": \" + ($vars.onIt?.output?.title || f.processName || \"unknown process\"),\n    what: what,\n    link: link,\n    process: f.place || f.processName || \"\",\n    application: owner.app || \"\",\n    jobKey: f.jobKey || \"\",\n    jobError: f.error || \"\",\n    logTail: $vars.askText?.output?.logTail || \"\",\n    jev: evidence.jev || \"\",\n    screen: evidence.screen || \"\",\n    screenshot: evidence.screenshot || \"\",\n    reasons: evidence.reasons || \"\",\n    lane: route.lane,\n    verdicts: route.verdicts,\n    pullRequestUrl: result.kind === \"pr\" ? result.url : \"\",\n  };\n"
       }
     },
     {
@@ -4763,224 +4763,224 @@
       "targetPort": "input"
     },
     {
-      "id": "edge_41",
+      "id": "edge_42",
       "sourceNodeId": "askScreen",
       "sourcePort": "output",
       "targetNodeId": "route",
       "targetPort": "input"
     },
     {
-      "id": "edge_42",
+      "id": "edge_43",
       "sourceNodeId": "needScreen",
       "sourcePort": "false",
       "targetNodeId": "route",
       "targetPort": "input"
     },
     {
-      "id": "edge_43",
+      "id": "edge_44",
       "sourceNodeId": "route",
       "sourcePort": "success",
       "targetNodeId": "findOwner",
       "targetPort": "input"
     },
     {
-      "id": "edge_44",
+      "id": "edge_45",
       "sourceNodeId": "findOwner",
       "sourcePort": "success",
       "targetNodeId": "canFix",
       "targetPort": "input"
     },
     {
-      "id": "edge_45",
+      "id": "edge_46",
       "sourceNodeId": "canFix",
       "sourcePort": "true",
       "targetNodeId": "dispatch",
       "targetPort": "input"
     },
     {
-      "id": "edge_46",
+      "id": "edge_47",
       "sourceNodeId": "dispatch",
       "sourcePort": "default",
       "targetNodeId": "waitForFix",
       "targetPort": "input"
     },
     {
-      "id": "edge_54",
+      "id": "edge_55",
       "sourceNodeId": "waitForFix",
       "sourcePort": "output",
       "targetNodeId": "byResult",
       "targetPort": "input"
     },
     {
-      "id": "edge_55",
+      "id": "edge_56",
       "sourceNodeId": "byResult",
       "sourcePort": "case-case_1",
       "targetNodeId": "tracked",
       "targetPort": "input"
     },
     {
-      "id": "edge_60",
+      "id": "edge_61",
       "sourceNodeId": "tracked",
       "sourcePort": "output",
       "targetNodeId": "onGitHub",
       "targetPort": "input"
     },
     {
-      "id": "edge_61",
+      "id": "edge_62",
       "sourceNodeId": "onGitHub",
       "sourcePort": "true",
       "targetNodeId": "endTracked",
       "targetPort": "input"
     },
     {
-      "id": "edge_62",
+      "id": "edge_63",
       "sourceNodeId": "byResult",
       "sourcePort": "case-case_2",
       "targetNodeId": "reviewFix",
       "targetPort": "input"
     },
     {
-      "id": "edge_72",
+      "id": "edge_73",
       "sourceNodeId": "reviewFix",
       "sourcePort": "output",
       "targetNodeId": "reviewed",
       "targetPort": "input"
     },
     {
-      "id": "edge_73",
+      "id": "edge_74",
       "sourceNodeId": "reviewed",
       "sourcePort": "true",
       "targetNodeId": "endReviewed",
       "targetPort": "input"
     },
     {
-      "id": "edge_74",
+      "id": "edge_75",
       "sourceNodeId": "byResult",
       "sourcePort": "default",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_75",
+      "id": "edge_76",
       "sourceNodeId": "canFix",
       "sourcePort": "false",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_76",
+      "id": "edge_77",
       "sourceNodeId": "explain",
       "sourcePort": "success",
       "targetNodeId": "tellPerson",
       "targetPort": "input"
     },
     {
-      "id": "edge_77",
+      "id": "edge_78",
       "sourceNodeId": "tellPerson",
       "sourcePort": "error",
       "targetNodeId": "tellContact",
       "targetPort": "input"
     },
     {
-      "id": "edge_78",
+      "id": "edge_79",
       "sourceNodeId": "tellContact",
       "sourcePort": "outcome-done",
       "targetNodeId": "endToldContact",
       "targetPort": "input"
     },
     {
-      "id": "edge_79",
+      "id": "edge_80",
       "sourceNodeId": "tellPerson",
       "sourcePort": "outcome-done",
       "targetNodeId": "endTold",
       "targetPort": "input"
     },
     {
-      "id": "edge_80",
+      "id": "edge_81",
       "sourceNodeId": "check",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_81",
+      "id": "edge_82",
       "sourceNodeId": "config",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_82",
+      "id": "edge_83",
       "sourceNodeId": "onIt",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_83",
+      "id": "edge_84",
       "sourceNodeId": "askText",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_84",
+      "id": "edge_85",
       "sourceNodeId": "askScreen",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_85",
+      "id": "edge_86",
       "sourceNodeId": "route",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_86",
+      "id": "edge_87",
       "sourceNodeId": "findOwner",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_87",
+      "id": "edge_88",
       "sourceNodeId": "dispatch",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_88",
+      "id": "edge_89",
       "sourceNodeId": "waitForFix",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_89",
+      "id": "edge_90",
       "sourceNodeId": "tracked",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_90",
+      "id": "edge_91",
       "sourceNodeId": "onGitHub",
       "sourcePort": "false",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_91",
+      "id": "edge_92",
       "sourceNodeId": "reviewFix",
       "sourcePort": "error",
       "targetNodeId": "explain",
       "targetPort": "input"
     },
     {
-      "id": "edge_92",
+      "id": "edge_93",
       "sourceNodeId": "reviewed",
       "sourcePort": "false",
       "targetNodeId": "explain",
@@ -15729,6 +15729,16 @@
                 "fieldType": "object"
               },
               "var": "answers"
+            },
+            "problem": {
+              "type": "string",
+              "description": "",
+              "source": {
+                "type": "jsExpression",
+                "expression": "\"\"",
+                "fieldType": "string"
+              },
+              "var": "problem"
             }
           }
         },
@@ -16278,7 +16288,11 @@
                 "primaryKeyName": ""
               }
             },
-            "errorHandlingEnabled": true
+            "errorHandlingEnabled": true,
+            "retryEnabled": true,
+            "retryMaxCount": 2,
+            "retryInitialDelay": "PT1M",
+            "retryBackoffType": "Static"
           }
         },
         {
@@ -16904,10 +16918,78 @@
                 "primaryKeyName": ""
               }
             },
+            "errorHandlingEnabled": true,
             "retryEnabled": true,
             "retryMaxCount": 2,
             "retryInitialDelay": "PT1M",
             "retryBackoffType": "Static"
+          }
+        },
+        {
+          "id": "endNoAnswer",
+          "type": "core.control.end",
+          "typeVersion": "1.0",
+          "ui": {
+            "position": {
+              "x": 1216,
+              "y": 304
+            },
+            "size": {
+              "width": 96,
+              "height": 96
+            },
+            "collapsed": false,
+            "placeholder": false
+          },
+          "display": {
+            "label": "End: Gemini did not answer",
+            "icon": "circle-check"
+          },
+          "model": {
+            "type": "bpmn:EndEvent"
+          },
+          "inputs": {},
+          "outputs": {
+            "asked": {
+              "type": "boolean",
+              "description": "",
+              "source": {
+                "type": "jsExpression",
+                "expression": "false",
+                "fieldType": "boolean"
+              },
+              "var": "asked"
+            },
+            "link": {
+              "type": "string",
+              "description": "",
+              "source": {
+                "type": "jsExpression",
+                "expression": "$vars.getShotLink.output.body.Uri",
+                "fieldType": "string"
+              },
+              "var": "link"
+            },
+            "answers": {
+              "type": "object",
+              "description": "",
+              "source": {
+                "type": "jsExpression",
+                "expression": "({})",
+                "fieldType": "object"
+              },
+              "var": "answers"
+            },
+            "problem": {
+              "type": "string",
+              "description": "",
+              "source": {
+                "type": "jsExpression",
+                "expression": "String($vars.askGemini.output?.status || $vars.askGemini.output?.message || \"no details\")",
+                "fieldType": "string"
+              },
+              "var": "problem"
+            }
           }
         },
         {
@@ -16964,6 +17046,16 @@
                 "fieldType": "object"
               },
               "var": "answers"
+            },
+            "problem": {
+              "type": "string",
+              "description": "",
+              "source": {
+                "type": "jsExpression",
+                "expression": "\"\"",
+                "fieldType": "string"
+              },
+              "var": "problem"
             }
           }
         },
@@ -16984,7 +17076,7 @@
           "display": {},
           "inputs": {
             "color": "white",
-            "content": "**The bucket must be in the job's folder.**\n\nIf the bucket or the screenshot can't be opened, the flow goes on with Jev's answers alone. If Gemini itself fails, a person gets a task."
+            "content": "**The bucket must be in the job's folder.**\n\nIf the bucket or the screenshot can't be opened, or Gemini still doesn't answer after two more tries, the flow goes on with Jev's answers alone."
           }
         }
       ],
@@ -17027,12 +17119,19 @@
         {
           "id": "edge_39",
           "sourceNodeId": "askGemini",
+          "sourcePort": "error",
+          "targetNodeId": "endNoAnswer",
+          "targetPort": "input"
+        },
+        {
+          "id": "edge_40",
+          "sourceNodeId": "askGemini",
           "sourcePort": "default",
           "targetNodeId": "askScreenEnd",
           "targetPort": "input"
         },
         {
-          "id": "edge_40",
+          "id": "edge_41",
           "sourceNodeId": "getShotLink",
           "sourcePort": "error",
           "targetNodeId": "endNoShot",
@@ -17079,6 +17178,12 @@
             "name": "answers",
             "direction": "out",
             "type": "object"
+          },
+          {
+            "id": "problem",
+            "name": "problem",
+            "direction": "out",
+            "type": "string"
           }
         ],
         "nodes": [
@@ -17184,6 +17289,15 @@
             "binding": {
               "nodeId": "endNoShot",
               "outputId": "answers"
+            }
+          },
+          {
+            "id": "endNoShot.problem",
+            "type": "string",
+            "description": "",
+            "binding": {
+              "nodeId": "endNoShot",
+              "outputId": "problem"
             }
           },
           {
@@ -17375,6 +17489,42 @@
             }
           },
           {
+            "id": "endNoAnswer.asked",
+            "type": "boolean",
+            "description": "",
+            "binding": {
+              "nodeId": "endNoAnswer",
+              "outputId": "asked"
+            }
+          },
+          {
+            "id": "endNoAnswer.link",
+            "type": "string",
+            "description": "",
+            "binding": {
+              "nodeId": "endNoAnswer",
+              "outputId": "link"
+            }
+          },
+          {
+            "id": "endNoAnswer.answers",
+            "type": "object",
+            "description": "",
+            "binding": {
+              "nodeId": "endNoAnswer",
+              "outputId": "answers"
+            }
+          },
+          {
+            "id": "endNoAnswer.problem",
+            "type": "string",
+            "description": "",
+            "binding": {
+              "nodeId": "endNoAnswer",
+              "outputId": "problem"
+            }
+          },
+          {
             "id": "askScreenEnd.asked",
             "type": "boolean",
             "description": "",
@@ -17400,6 +17550,15 @@
               "nodeId": "askScreenEnd",
               "outputId": "answers"
             }
+          },
+          {
+            "id": "askScreenEnd.problem",
+            "type": "string",
+            "description": "",
+            "binding": {
+              "nodeId": "askScreenEnd",
+              "outputId": "problem"
+            }
           }
         ],
         "variableUpdates": {}
@@ -17417,6 +17576,20 @@
               {
                 "id": "wp_2",
                 "x": 592,
+                "y": 352
+              }
+            ]
+          },
+          "edge_39": {
+            "routedWaypoints": [
+              {
+                "id": "wp_3",
+                "x": 1168,
+                "y": 208
+              },
+              {
+                "id": "wp_4",
+                "x": 1168,
                 "y": 352
               }
             ]
@@ -18848,49 +19021,49 @@
       ],
       "edges": [
         {
-          "id": "edge_47",
+          "id": "edge_48",
           "sourceNodeId": "waitForFixStart",
           "sourcePort": "output",
           "targetNodeId": "waitRun",
           "targetPort": "input"
         },
         {
-          "id": "edge_48",
+          "id": "edge_49",
           "sourceNodeId": "waitRun",
           "sourcePort": "start",
           "targetNodeId": "pause",
           "targetPort": "input"
         },
         {
-          "id": "edge_49",
+          "id": "edge_50",
           "sourceNodeId": "pause",
           "sourcePort": "output",
           "targetNodeId": "readRun",
           "targetPort": "input"
         },
         {
-          "id": "edge_50",
+          "id": "edge_51",
           "sourceNodeId": "readRun",
           "sourcePort": "default",
           "targetNodeId": "waitRun",
           "targetPort": "continue"
         },
         {
-          "id": "edge_51",
+          "id": "edge_52",
           "sourceNodeId": "waitRun",
           "sourcePort": "success",
           "targetNodeId": "readArtifacts",
           "targetPort": "input"
         },
         {
-          "id": "edge_52",
+          "id": "edge_53",
           "sourceNodeId": "readArtifacts",
           "sourcePort": "default",
           "targetNodeId": "runResult",
           "targetPort": "input"
         },
         {
-          "id": "edge_53",
+          "id": "edge_54",
           "sourceNodeId": "runResult",
           "sourcePort": "success",
           "targetNodeId": "waitForFixEnd",
@@ -20008,28 +20181,28 @@
       ],
       "edges": [
         {
-          "id": "edge_56",
+          "id": "edge_57",
           "sourceNodeId": "trackedStart",
           "sourcePort": "output",
           "targetNodeId": "pauseTracked",
           "targetPort": "input"
         },
         {
-          "id": "edge_57",
+          "id": "edge_58",
           "sourceNodeId": "pauseTracked",
           "sourcePort": "output",
           "targetNodeId": "readTasksAgain",
           "targetPort": "input"
         },
         {
-          "id": "edge_58",
+          "id": "edge_59",
           "sourceNodeId": "readTasksAgain",
           "sourcePort": "default",
           "targetNodeId": "sameTask",
           "targetPort": "input"
         },
         {
-          "id": "edge_59",
+          "id": "edge_60",
           "sourceNodeId": "sameTask",
           "sourcePort": "success",
           "targetNodeId": "trackedEnd",
@@ -22809,63 +22982,63 @@
       ],
       "edges": [
         {
-          "id": "edge_63",
+          "id": "edge_64",
           "sourceNodeId": "reviewFixStart",
           "sourcePort": "output",
           "targetNodeId": "readPr",
           "targetPort": "input"
         },
         {
-          "id": "edge_64",
+          "id": "edge_65",
           "sourceNodeId": "readPr",
           "sourcePort": "default",
           "targetNodeId": "mergeApproval",
           "targetPort": "input"
         },
         {
-          "id": "edge_65",
+          "id": "edge_66",
           "sourceNodeId": "mergeApproval",
           "sourcePort": "outcome-approve-merge",
           "targetNodeId": "merge",
           "targetPort": "input"
         },
         {
-          "id": "edge_66",
+          "id": "edge_67",
           "sourceNodeId": "mergeApproval",
           "sourcePort": "outcome-reject",
           "targetNodeId": "rejectNote",
           "targetPort": "input"
         },
         {
-          "id": "edge_67",
+          "id": "edge_68",
           "sourceNodeId": "rejectNote",
           "sourcePort": "success",
           "targetNodeId": "commentReject",
           "targetPort": "input"
         },
         {
-          "id": "edge_68",
+          "id": "edge_69",
           "sourceNodeId": "commentReject",
           "sourcePort": "default",
           "targetNodeId": "closePr",
           "targetPort": "input"
         },
         {
-          "id": "edge_69",
+          "id": "edge_70",
           "sourceNodeId": "merge",
           "sourcePort": "default",
           "targetNodeId": "endReview",
           "targetPort": "input"
         },
         {
-          "id": "edge_70",
+          "id": "edge_71",
           "sourceNodeId": "closePr",
           "sourcePort": "default",
           "targetNodeId": "endReview",
           "targetPort": "input"
         },
         {
-          "id": "edge_71",
+          "id": "edge_72",
           "sourceNodeId": "merge",
           "sourcePort": "error",
           "targetNodeId": "endReview",
@@ -23314,7 +23487,7 @@
   "layout": {
     "nodes": {},
     "edges": {
-      "edge_80": {
+      "edge_81": {
         "routedWaypoints": [
           {
             "id": "wp_1",
@@ -23328,7 +23501,7 @@
           }
         ]
       },
-      "edge_81": {
+      "edge_82": {
         "routedWaypoints": [
           {
             "id": "wp_3",
@@ -23342,7 +23515,7 @@
           }
         ]
       },
-      "edge_82": {
+      "edge_83": {
         "routedWaypoints": [
           {
             "id": "wp_5",
@@ -23356,7 +23529,7 @@
           }
         ]
       },
-      "edge_83": {
+      "edge_84": {
         "routedWaypoints": [
           {
             "id": "wp_7",
@@ -23370,7 +23543,7 @@
           }
         ]
       },
-      "edge_84": {
+      "edge_85": {
         "routedWaypoints": [
           {
             "id": "wp_9",
@@ -23384,7 +23557,7 @@
           }
         ]
       },
-      "edge_85": {
+      "edge_86": {
         "routedWaypoints": [
           {
             "id": "wp_11",
@@ -23398,7 +23571,7 @@
           }
         ]
       },
-      "edge_86": {
+      "edge_87": {
         "routedWaypoints": [
           {
             "id": "wp_13",
@@ -23412,7 +23585,7 @@
           }
         ]
       },
-      "edge_75": {
+      "edge_76": {
         "routedWaypoints": [
           {
             "id": "wp_15",
@@ -23426,7 +23599,7 @@
           }
         ]
       },
-      "edge_87": {
+      "edge_88": {
         "routedWaypoints": [
           {
             "id": "wp_17",
@@ -23440,7 +23613,7 @@
           }
         ]
       },
-      "edge_88": {
+      "edge_89": {
         "routedWaypoints": [
           {
             "id": "wp_19",
@@ -23454,7 +23627,7 @@
           }
         ]
       },
-      "edge_74": {
+      "edge_75": {
         "routedWaypoints": [
           {
             "id": "wp_21",
@@ -23468,7 +23641,7 @@
           }
         ]
       },
-      "edge_91": {
+      "edge_92": {
         "routedWaypoints": [
           {
             "id": "wp_23",
@@ -23482,7 +23655,7 @@
           }
         ]
       },
-      "edge_92": {
+      "edge_93": {
         "routedWaypoints": [
           {
             "id": "wp_25",
@@ -23496,7 +23669,7 @@
           }
         ]
       },
-      "edge_89": {
+      "edge_90": {
         "routedWaypoints": [
           {
             "id": "wp_27",
@@ -23510,7 +23683,7 @@
           }
         ]
       },
-      "edge_90": {
+      "edge_91": {
         "routedWaypoints": [
           {
             "id": "wp_29",
@@ -23524,7 +23697,7 @@
           }
         ]
       },
-      "edge_77": {
+      "edge_78": {
         "routedWaypoints": [
           {
             "id": "wp_31",

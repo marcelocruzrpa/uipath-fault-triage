@@ -106,6 +106,11 @@ test('Gemini counts only for a failure on a screen with a screenshot that opens'
   r=rt(jev(),'',{shot}); assert.equal(r.lane,'code'); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'x.png in bucket B'); assert.match(r.evidence.screen,/^not asked/);
   r=rt(onScreen); assert.equal(r.lane,'code'); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'none of this job in the robot log'); assert.match(r.evidence.screen,/^no screenshot of this job in the robot log/);
   r=rt(onScreen,'',{shot,screen:{asked:false,link:'',answers:{}}}); assert.equal(r.verdicts.gemini,null); assert.equal(r.evidence.screenshot,'x.png in bucket B'); assert.match(r.evidence.screen,/^screenshot could not be opened/);});
+test('when Gemini does not answer, the text decides alone and the task has the screenshot',()=>{
+  const at={ui_step:{noul:0.9},text_enough:{noul:0.2}}, shot={found:true,bucket:'B',path:'x.png'}, down={asked:false,link:'https://shot',answers:{},problem:'503'};
+  let r=rt(jev(at),'',{shot,screen:down}); assert.equal(r.lane,'code'); assert.match(r.verdicts.laneReason,/Gemini did not answer$/); assert.equal(r.verdicts.gemini,null);
+  assert.match(r.evidence.screen,/^Gemini did not answer \(503\): ui_step 0\.9/); assert.match(r.evidence.screenshot,/^https:\/\/shot\n/); assert.match(r.dispatchBody.triage_notes,/Gemini did not answer \(503\)/);
+  r=rt(jev(at),'',{shot,screen:{asked:true,link:'https://shot',answers:{},problem:''}}); assert.equal(r.lane,'code'); assert.match(r.evidence.screen,/^Gemini did not answer \(no probabilities\)/);});
 test('Gemini gets the link and the type of the screenshot',()=>{const b=JSON.parse(F.script_buildGemini({start:{output:{geminiModel:'g',shot:{mimeType:'image/jpeg'}}},getShotLink:{output:{body:{Uri:'https://shot'}}}}).requestBody);
   assert.equal(b.model,'g'); assert.deepEqual(b.input[1],{type:'image',uri:'https://shot',mime_type:'image/jpeg'});});
 // Choosing the row of FaultTriageConfig
@@ -128,6 +133,10 @@ test('a cell that is not one e-mail address counts as no owner, and says what it
 test('an unsure fault without an application goes to the reviewer only when all rows name the same one',()=>{
   assert.equal(own('unsure','none_of_these',two).ownerEmail,'rev@x'); assert.equal(own('unsure','none_of_these',[row('Portal'),row('Robot',{codeReviewer:'other@x'})]).ownerMissing,true);
   assert.equal(own('unsure','none_of_these',[row('Portal',{codeReviewer:''}),row('Robot',{codeReviewer:''})]).ownerMissing,true);});
+test('a bug without an application gets its fix when all rows have the same reviewer, repository and branch',()=>{const none=(...rows)=>own('code','none_of_these',rows);
+  for(const rows of [[row('Portal')],[row('Portal'),row('Robot')],[row('Portal'),row('Robot',{baseBranch:'main',platformOwner:'plat2@x'})]]){const o=none(...rows); assert.equal(o.ownerEmail,'rev@x'); assert.equal(o.repo,'a/b'); assert.equal(o.baseBranch,'main'); assert.equal(o.app,''); assert.equal(o.ownerMissing||o.repoMissing,false);}
+  for(const other of [{repo:'a/c'},{baseBranch:'dev'},{codeReviewer:'other@x'}]) assert.equal(none(row('Portal'),row('Robot',other)).ownerMissing,true,JSON.stringify(other));
+  assert.equal(own('code','app_1',[row('Portal'),row('Robot')],0.59).repo,'a/b'); for(const lane of ['infra','creds']) assert.equal(own(lane,'none_of_these',[row('Portal'),row('Robot')]).ownerMissing,true,lane);});
 test('rows of the table: missing and blank cells are empty, a broken answer is an error',()=>{const l=(results)=>F.script_configList({configRows:{output:{results}}});
   assert.deepEqual(l([{appName:' Portal ',appDescription:'d',codeReviewer:'  ',repo:null}]).results,[{appName:'Portal',appDescription:'d',platformOwner:'',credentialsOwner:'',codeReviewer:'',repo:'',baseBranch:''}]); assert.throws(()=>l(undefined),/FaultTriageConfig returned no list/);});
 test('result of the Action: newest name wins, anything else is none',()=>{const r=(...n)=>F.script_runResult({start:{output:{repo:'a/b'}},readArtifacts:{output:{body:{artifacts:n.map((name,i)=>({name,created_at:`2026-12-13T10:0${i}:00Z`}))}}}});
@@ -160,6 +169,7 @@ test('explain: a missing owner or repository goes to the contact',()=>{
   const noRepo={ownerEmail:'rev@x',app:'A',matches:1,ownerMissing:false,repo:'',repoMissing:true}, noOwner=(x)=>({findOwner:{output:{ownerMissing:true,ownerColumn:'codeReviewer',app:'A',repoMissing:true,...x}}});
   let e=ex({findOwner:{output:noRepo}}); assert.equal(e.to,'me@x'); assert.match(e.title,/^Add the repository/); assert.match(e.what,/has no repository for process P, application A/);
   assert.match(ex({findOwner:{output:{...noRepo,repo:'https://github.com/a/b'}}}).what,/"https:\/\/github\.com\/a\/b"/);
+  assert.match(ex({findOwner:{output:{...noRepo,app:''}}}).what,/has no repository for process P\. It must/);
   assert.match(ex({findOwner:{output:noRepo},route:{output:{lane:'unsure',evidence:{},verdicts:{}}}}).title,/^Decide what to do/);
   e=ex(noOwner({matches:0,app:''})); assert.equal(e.to,'me@x'); assert.match(e.title,/^Add the owner/); assert.match(e.what,/not clear which application of process P failed/);
   assert.match(ex(noOwner({matches:2})).what,/has 2 rows for process P, application A\. It needs exactly one\./); assert.match(ex(noOwner({matches:1})).what,/has no codeReviewer for process P, application A/);

@@ -76,22 +76,24 @@ const askTextFlow = flow("askText").name("Ask Jev")
   .layout({ nodes: { askTextStart: place(0), getLogs: place(1), findShot: place(2), buildJev: place(3), askJev: place(4), askTextEnd: place(5) } })
   .stickyNotes(rule("ruleText", "**Finds the screenshot** through this line in the robot's log:\n`Failure screenshot uploaded to bucket <bucket> as <path>`\n\nIt only counts if the path contains this job's key. Jev reads the newest 20 log lines."));
 
-// 3b. Gemini looks at the screenshot. One that cannot be opened is no error: the text then decides alone.
+// 3b. Gemini looks at the screenshot. When that fails, the text decides alone: a screenshot that cannot be
+// opened and a Gemini that does not answer are no errors.
 const askScreenFlow = flow("askScreen").name("Ask Gemini")
-  .input({ folderId: types.string, shot: types.object, geminiModel: types.string }).output({ asked: types.boolean, link: types.string, answers: types.object })
+  .input({ folderId: types.string, shot: types.object, geminiModel: types.string }).output({ asked: types.boolean, link: types.string, answers: types.object, problem: types.string })
   .step("findBucket", http({ ...ORCHESTRATOR, url: "/odata/Buckets", headers: { "X-UIPATH-OrganizationUnitId": input("folderId") }, query: { $filter: js`$vars.start.output.shot.bucketFilter`, $top: "1", $select: "Id,Name" }, retryCount: 2, returns: { value: "array" } }), { version: "2.7", label: "Find the bucket in the job's folder" })
-  .onError((h) => h.return({ asked: js`false`, link: js`""`, answers: js`({})` }, { name: "endNoShot", version: "1.0", label: "End: screenshot cannot be opened" }))
-  .step("getShotLink", http({ ...ORCHESTRATOR, url: js`\`/odata/Buckets(\${($vars.findBucket.output.body.value[0] || { Id: 0 }).Id})/UiPath.Server.Configuration.OData.GetReadUri\``, headers: { "X-UIPATH-OrganizationUnitId": input("folderId") }, query: { path: js`$vars.start.output.shot.pathQuery`, expiryInMinutes: "1440" }, returns: { Uri: "string" } }), { version: "2.7", label: "Get the screenshot link" })
+  .onError((h) => h.return({ asked: js`false`, link: js`""`, answers: js`({})`, problem: js`""` }, { name: "endNoShot", version: "1.0", label: "End: screenshot cannot be opened" }))
+  .step("getShotLink", http({ ...ORCHESTRATOR, url: js`\`/odata/Buckets(\${($vars.findBucket.output.body.value[0] || { Id: 0 }).Id})/UiPath.Server.Configuration.OData.GetReadUri\``, headers: { "X-UIPATH-OrganizationUnitId": input("folderId") }, query: { path: js`$vars.start.output.shot.pathQuery`, expiryInMinutes: "1440" }, retryCount: 2, returns: { Uri: "string" } }), { version: "2.7", label: "Get the screenshot link" })
   .stepToRef("error", "endNoShot")
   .step("buildGemini", script(script_buildGemini, { returns: { requestBody: "string" } }), { version: "1.1", label: "Build the Gemini request" })
-  // It only reads, so trying again changes nothing on the other side.
+  // It only reads, so trying again changes nothing on the other side. When it still fails, a person gets the link.
   .step("askGemini", http({ ...GEMINI, url: "/v1beta/decisions", method: "POST", headers: JSON_BODY, body: js`($vars.buildGemini.output.requestBody)`, retryCount: 2, returns: { answers: "object" } }), { version: "2.7", label: "Ask Gemini which screen it is" })
-  .return({ asked: js`true`, link: out("getShotLink", "body.Uri"), answers: out("askGemini", "body.answers") }, { name: "askScreenEnd", version: "1.0", label: "End" })
+  .onError((h) => h.return({ asked: js`false`, link: out("getShotLink", "body.Uri"), answers: js`({})`, problem: js`String($vars.askGemini.output?.status || $vars.askGemini.output?.message || "no details")` }, { name: "endNoAnswer", version: "1.0", label: "End: Gemini did not answer" }))
+  .return({ asked: js`true`, link: out("getShotLink", "body.Uri"), answers: out("askGemini", "body.answers"), problem: js`""` }, { name: "askScreenEnd", version: "1.0", label: "End" })
   .layout({
-    nodes: { askScreenStart: place(0), findBucket: place(1), getShotLink: place(2), buildGemini: place(3), askGemini: place(4), askScreenEnd: place(5), endNoShot: place(3, 1) },
-    edges: { "findBucket->endNoShot": down(1, 0, 1) },
+    nodes: { askScreenStart: place(0), findBucket: place(1), getShotLink: place(2), buildGemini: place(3), askGemini: place(4), askScreenEnd: place(5), endNoShot: place(3, 1), endNoAnswer: place(5, 1) },
+    edges: { "findBucket->endNoShot": down(1, 0, 1), "askGemini->endNoAnswer": down(4, 0, 1) },
   })
-  .stickyNotes(rule("ruleScreen", "**The bucket must be in the job's folder.**\n\nIf the bucket or the screenshot can't be opened, the flow goes on with Jev's answers alone. If Gemini itself fails, a person gets a task."));
+  .stickyNotes(rule("ruleScreen", "**The bucket must be in the job's folder.**\n\nIf the bucket or the screenshot can't be opened, or Gemini still doesn't answer after two more tries, the flow goes on with Jev's answers alone."));
 
 // 4. The fix Action runs on GitHub. Its artifact says what came out.
 const waitFlow = flow("waitForFix").name("Wait for the fix Action")
@@ -398,7 +400,7 @@ function script_explain($vars: FlowVars) {
     to = contact;
   } else if (route.lane === "code") {
     ask = "Add the repository";
-    what = "This is a fault in the code, but FaultTriageConfig has " + (owner.repo ? "the repository \"" + owner.repo + "\"" : "no repository") + " for process " + f.processName + ", application " + owner.app + ". It must look like owner/name. No fix was started.";
+    what = "This is a fault in the code, but FaultTriageConfig has " + (owner.repo ? "the repository \"" + owner.repo + "\"" : "no repository") + " for process " + f.processName + (owner.app ? ", application " + owner.app : "") + ". It must look like owner/name. No fix was started.";
     to = contact;
   } else if (route.lane === "infra") {
     ask = "Restore the system";
@@ -678,12 +680,16 @@ function script_buildGemini($vars: FlowVars) {
 function script_route($vars: FlowVars) {
   const ev = $vars.check.output.fault;
   const a: any = $vars.askText.output.answers;
-  // Asked when the screen gate (needScreen) let Gemini run and the screenshot could be opened. A
-  // missing screenshot is not an error: the lane then follows from the text alone.
+  // Asked when the screen gate (needScreen) let Gemini run, the screenshot could be opened and Gemini
+  // answered. Otherwise the lane follows from the text alone, and the evidence says why.
   const shot = $vars.askText.output.shot;
   const onScreen = a.ui_step.noul >= $vars.cfgUiStep && a.text_enough.noul < $vars.cfgTextEnough;
-  const asked = $vars.askScreen?.output?.asked === true;
-  const gem = $vars.askScreen?.output?.answers || {};
+  const seen = $vars.askScreen?.output || {};
+  const gem = seen.answers || {};
+  // An answer without probabilities is no answer.
+  const asked = seen.asked === true && Boolean(gem.screen_state?.probabilities);
+  // There was a link to the screenshot, but no answer about it.
+  const silent = !asked && Boolean(seen.link);
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const file = shot.found ? shot.path + " in bucket " + shot.bucket : "";
 
@@ -716,7 +722,7 @@ function script_route($vars: FlowVars) {
   } else if (j.codeDefect >= $vars.cfgCodeCause && j.fixInCode >= $vars.cfgCodeFix && (!asked || g.app_normal >= $vars.cfgCodeScreen)) {
     lane = "code";
     why = "Jev code_defect " + r2(j.codeDefect) + ", fix_in_code " + r2(j.fixInCode)
-      + (asked ? ", Gemini app_normal " + r2(g.app_normal) : ", Gemini not asked");
+      + (asked ? ", Gemini app_normal " + r2(g.app_normal) : silent ? ", Gemini did not answer" : ", Gemini not asked");
   }
 
   // Claude model (code lane only).
@@ -733,7 +739,7 @@ function script_route($vars: FlowVars) {
     + "; fix_in_code " + r2(j.fixInCode) + "; fix_complexity " + r2(j.complexity) + "; needs_investigation " + r2(j.investigate);
   const screenText = asked
     ? "login_or_password_expired " + r2(g.login_or_password_expired) + ", error_page " + r2(g.error_page) + ", app_normal " + r2(g.app_normal)
-    : (!onScreen ? "not asked: ui_step " : shot.found ? "screenshot could not be opened: ui_step " : "no screenshot of this job in the robot log: ui_step ") + r2(j.uiStep) + ", text_enough " + r2(j.textEnough);
+    : (!onScreen ? "not asked: ui_step " : silent ? "Gemini did not answer (" + (seen.problem || "no probabilities") + "): ui_step " : shot.found ? "screenshot could not be opened: ui_step " : "no screenshot of this job in the robot log: ui_step ") + r2(j.uiStep) + ", text_enough " + r2(j.textEnough);
 
   const logTail: string = $vars.askText.output.logTail;
   return {
@@ -750,7 +756,7 @@ function script_route($vars: FlowVars) {
       jev: ($vars.onIt.output.hint ? $vars.onIt.output.hint + "\n" : "") + jevText,
       screen: screenText,
       reasons: "Lane " + lane + ": " + why + (modelReason ? ". Model " + modelReason : ""),
-      screenshot: asked ? $vars.askScreen?.output?.link + "\nThe link works for 24 hours. The file is " + file + "." : file || "none of this job in the robot log",
+      screenshot: seen.link ? seen.link + "\nThe link works for 24 hours. The file is " + file + "." : file || "none of this job in the robot log",
     },
     // Inputs of the uipath-autofix caller (all strings); the log tail keeps its newest 4,000 characters.
     // GitHub prints them in the run log as they are: robots must not log personal data or secrets.
@@ -776,10 +782,12 @@ function script_findOwner($vars: FlowVars) {
   const appProbability = picked ? answer.probabilities[picked.key] : 0;
   const app = picked && appProbability >= $vars.cfgAppPick ? picked.name : "";
   const all = $vars.config.output.rows;
-  // An unsure fault often does not name its application. It can still go to a person when all
-  // applications of the process have the same code reviewer.
-  const oneReviewer = all.every((r: any) => r.codeReviewer === all[0].codeReviewer);
-  const rows = lane === "unsure" && app === "" && oneReviewer ? all.slice(0, 1) : all.filter((r: any) => r.appName === app);
+  // A fault often does not name its application. It does not have to when the choice changes nothing: for an
+  // unsure fault when all applications of the process have the same code reviewer, for a fix when they also
+  // have the same repository and branch.
+  const same = (value: (r: any) => string) => all.every((r: any) => value(r) === value(all[0]));
+  const anyRow = same((r) => r.codeReviewer) && (lane === "unsure" || (lane === "code" && same((r) => r.repo) && same((r) => r.baseBranch || "main")));
+  const rows = app === "" && anyRow ? all.slice(0, 1) : all.filter((r: any) => r.appName === app);
   const row: any = rows.length === 1 ? rows[0] : {};
   // A task for an address that is not one fails, and then reaches nobody. Such a cell goes to the contact.
   const cell = row[column] || "";
